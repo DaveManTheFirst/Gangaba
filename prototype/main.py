@@ -20,7 +20,8 @@ DHT_MSG_LEN  = 1024
 @dataclass
 class Dht_ThreadInfo:
     sock: sk.socket
-    stop_out: int
+    stop_read_fd: int
+    stop_write_fd: int
 
 class Dht_Context:
     def __init__(
@@ -45,41 +46,40 @@ class Dht:
             self,
             thread_info: Dht_ThreadInfo,
             ctx: Dht_Context,
-            stop_in: int,
             thread: threading.Thread):
         
         self.thread_info = thread_info
         self.ctx = ctx
-        self.stop_in = stop_in
         self.thread = thread
 
-def dht_thread(info: Dht_ThreadInfo, ctx: Dht_Context):
-    info.sock.bind((DHT_IP, DHT_UDP_PORT))
-    
+def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
+    ti.sock.bind((DHT_IP, DHT_UDP_PORT))
+
     po = select.poll()
-    po.register(info.sock, select.POLLIN)
-    po.register(info.stop_out, select.POLLIN)
+    po.register(ti.sock, select.POLLIN)
+    po.register(ti.stop_read_fd, select.POLLIN)
 
     while True:
-        fds, _ = zip(*po.poll()) # second argument are event masks to respective fd
-        
-        # message through pipe received
-        if info.stop_out in fds:
-            break
-        # poll returned empty list
-        elif len(fds) == 0:
+        fdev = po.poll()
+
+        if not fdev:
             continue
         
-        # socket must hold data to read --> request / response!
-        # By the way we should only receive messages here and process them by subsequent functions.
-        # Any wait for incoming info should be handled by a state machine and not any other sock.recvfrom (to be discussed)
-        data, addr = info.sock.recvfrom(DHT_MSG_LEN)
-        print(f"Received message with {len(data)} bytes from {addr[0]}(:{addr[1]}): {data.decode().strip()}")
+        # message through pipe received
+        if any(fd == ti.stop_read_fd for fd, _ in fdev):
+            break
+        # poll returned empty list
+        if any(fd == ti.sock.fileno() for fd, _ in fdev):
+            # socket must hold data to read --> request / response!
+            # By the way we should only receive messages here and process them by subsequent functions.
+            # Any wait for incoming info should be handled by a state machine and not any other sock.recvfrom (to be discussed)
+            data, addr = ti.sock.recvfrom(DHT_MSG_LEN)
+            print(f"Received message with {len(data)} bytes from {addr[0]}(:{addr[1]}): {data.decode().strip()}")
         
-        # TODO: process request further
+            # TODO: process request further
     
-    os.close(info.stop_out)
-    info.sock.close()
+    os.close(ti.stop_read_fd)
+    ti.sock.close()
 
 # Initializes a new Dht
 def dht_new(ks_dim: int)-> Dht:
@@ -93,11 +93,10 @@ def dht_new(ks_dim: int)-> Dht:
 
     sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
     sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
-    sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEPORT, 1)
     
-    r, w = os.pipe()
+    read, write = os.pipe()
 
-    thread_info = Dht_ThreadInfo(sock, r)
+    thread_info = Dht_ThreadInfo(sock, read, write)
 
     ctx = Dht_Context(ks_dim, ks_ul, ks_lr, ht)
     
@@ -105,7 +104,7 @@ def dht_new(ks_dim: int)-> Dht:
     thread = threading.Thread(target=dht_thread, args=(thread_info, ctx,))
     thread.start()
 
-    return Dht(thread_info, ctx, w, thread)
+    return Dht(thread_info, ctx, thread)
 
 def dht_join(known_peers: list[str]) -> Dht:
     pass
@@ -113,8 +112,8 @@ def dht_join(known_peers: list[str]) -> Dht:
 def dht_leave(dht: Dht):
     # TODO: this is only for closing the socket correctly, Dht stuff is not handled at all!!
     # signal thread via pipe that it should finish
-    os.write(dht.stop_in, b"\0")
-    os.close(dht.stop_in)
+    os.write(dht.thread_info.stop_write_fd, b"\0")
+    os.close(dht.thread_info.stop_write_fd)
     dht.thread.join()
 
 def dht_set(dht: Dht, key: any, value: str):
@@ -122,8 +121,6 @@ def dht_set(dht: Dht, key: any, value: str):
 
 def dht_get(dht: Dht, key: any) -> str | None:
     pass
-
-condition = threading.Condition()
 
 def main():
     print("Hello from gangaba!")
