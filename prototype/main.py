@@ -11,6 +11,8 @@ DHT_IP       = "0.0.0.0"
 DHT_MAX_DIM  = 16
 DHT_MSG_LEN  = 1024
 
+# Maybe rework this into Dht, Dht_Context, Dht_Node, Dht_Neighbor
+
 class Dht:
     def __init__(
         self,
@@ -30,6 +32,7 @@ class Dht:
         thread: threading.Thread = None,
         # stop flag
         should_stop: bool = False):
+        
         self.sock = sock
         self.ks_dim = ks_dim
         self.ks_ul = ks_ul
@@ -59,7 +62,8 @@ def dht_new(ks_dim: int)-> Dht:
     ht = dict()
 
     sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
-    sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1) 
+    sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
+    sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEPORT, 1)
     
     dht = Dht(sock, ks_dim, ks_ul, ks_lr, ht)
 
@@ -88,6 +92,7 @@ def main():
     print(sys.argv)
 
     dht = dht_new(4)
+    print(dht)
 
     try:
         while True:
