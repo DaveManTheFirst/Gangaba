@@ -55,16 +55,19 @@ class Dht:
 
 def dht_thread(info: Dht_ThreadInfo, ctx: Dht_Context):
     info.sock.bind((DHT_IP, DHT_UDP_PORT))
+    
+    po = select.poll()
+    po.register(info.sock, select.POLLIN)
+    po.register(info.stop_out, select.POLLIN)
 
     while True:
-        readable, _, _ = select.select([info.sock, info.stop_out], [], [])
-        # dht_leave called
-        if info.stop_out in readable:
-            os.close(info.stop_out)
-            break
+        fds, _ = zip(*po.poll()) # second argument are event masks to respective fd
         
-        # nothing is readable (can this happen, if there is no timeout?)
-        elif len(readable) == 0:
+        # message through pipe received
+        if info.stop_out in fds:
+            break
+        # poll returned empty list
+        elif len(fds) == 0:
             continue
         
         # socket must hold data to read --> request / response!
@@ -74,7 +77,8 @@ def dht_thread(info: Dht_ThreadInfo, ctx: Dht_Context):
         print(f"Received message with {len(data)} bytes from {addr[0]}(:{addr[1]}): {data.decode().strip()}")
         
         # TODO: process request further
-
+    
+    os.close(info.stop_out)
     info.sock.close()
 
 # Initializes a new Dht
