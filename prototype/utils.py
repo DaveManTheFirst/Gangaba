@@ -1,0 +1,105 @@
+import hashlib
+import random
+
+import numpy as np
+
+from result import Result
+
+BYTES_MD5 = 16
+BYTES_SHA256 = 32
+BYTES_SHA512 = 64
+
+def coordinates_from_unhashed_position(position, hl, kd) -> np.ndarray:
+    """
+    Calculates a coordinate from a position
+    :param position: the unhashed position
+    :param hl: length of the hash in bits
+    :param kd: dimension of the keyspace
+    """
+    p = int(position)
+    hl = int(hl/8)
+    m = None
+
+    # 128 is suboptimal because md5 is not secure
+    if hl == BYTES_MD5:
+        m = hashlib.md5()
+    elif hl == BYTES_SHA256:
+        m = hashlib.sha256()
+    elif hl == BYTES_SHA512:
+        m = hashlib.sha512()
+
+    assert(m is not None)
+
+    m.update(p.to_bytes(8, byteorder='big'))
+    hashed_position = m.digest()
+    size = int(hl / kd) # int conversion should not be necessary here, but I want to be safe
+    cord = np.zeros(kd)
+
+    # wow, this IDE is crazy it suggested this method to me, without me having typed anything expect "for"
+    for i in range(kd):
+        cord[i] = int.from_bytes(hashed_position[i*size:(i+1)*size], byteorder='big')
+
+    return cord
+
+def contained_in_hyperrectangle(cord: np.ndarray, hyperrectangle: tuple[np.ndarray, np.ndarray]) -> bool:
+    """
+    Checks if a coordinate is contained in a hyperrectangle
+    :param cord: the coordinate
+    :param hyperrectangle: the hyperrectangle
+    """
+    return np.all(cord >= hyperrectangle[0]) and np.all(cord <= hyperrectangle[1])
+
+def distance_between_coordinates(cord1, cord2) -> float:
+    """
+    Calculates the distance between two coordinates
+    :param cord1: the first coordinate
+    :param cord2: the second coordinate
+    """
+    return np.linalg.norm(cord1 - cord2)
+
+def split_hyperrectangle(hyperrectangle: tuple[np.ndarray, np.ndarray]) -> Result[tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]]:
+    """
+        Returns two halves of a hyperrectangle
+        :param hyperrectangle: the hyperrectangle
+        """
+    ul, lr = hyperrectangle[0], hyperrectangle[1]
+    # choose a random axis, TODO: we could test if this makes any noticeable difference
+    axis = random.randint(0, ul.shape[0] - 1)
+    dist = abs(lr[axis] - ul[axis]) / 2
+
+    v = np.zeros(ul.shape)
+    v[axis] = dist
+
+    if ul[axis] < lr[axis]:
+        ul_shifted = ul + v
+        lr_shifted = lr - v
+    else:
+        ul_shifted = ul - v
+        lr_shifted = lr + v
+
+    return Result(success=True, return_value=((ul, lr_shifted), (ul_shifted, lr)), error_msg=None)
+
+def border_hyperrectangle(h1: tuple[np.ndarray, np.ndarray], h2: tuple[np.ndarray, np.ndarray]) -> bool:
+    """
+    Checks if two hyperrectangles are bordering each other
+    :param h1: The first hyperrectangle
+    :param h2: The second hyperrectangle
+    """
+    ul1, lr1, ul2, lr2 = h1[0], h1[1], h2[0], h2[1]
+    # one axis has to be equal on two points
+    shares_axis = False
+    for i in range(ul1.shape[0]):
+        if ul1[i] == lr2[i] or lr1[i] == ul2[i]:
+            shares_axis = True
+            break
+
+    if not shares_axis:
+        return False
+
+    if not contained_in_hyperrectangle(ul2, h1) and not contained_in_hyperrectangle(lr2, h1):
+        return False
+
+    return True
+
+
+

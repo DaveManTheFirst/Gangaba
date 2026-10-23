@@ -1,3 +1,4 @@
+import random
 import socket as sk
 from dataclasses import dataclass
 import sys
@@ -7,6 +8,9 @@ import threading
 import signal
 import select
 import os
+
+import messages
+from messages import *
 
 # Constants
 DHT_UDP_PORT = 37342
@@ -23,23 +27,45 @@ class Dht_ThreadInfo:
     stop_read_fd: int
     stop_write_fd: int
 
+@dataclass
+class Dht_Neighbor:
+    coords: tuple[np.ndarray, np.ndarray]
+    ip: str
+
+    def to_dict(self) -> dict:
+        return {
+            "coords": [a.tolist() for a in self.coords],
+            "ip": self.ip
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Dht_Neighbor":
+        return cls(
+            ip=data["ip"],
+            coords=tuple(
+                np.asarray(cord, dtype=np.float64)
+                for cord in data["coords"]
+            )
+        )
+
 class Dht_Context:
     def __init__(
             self,
             # dims of keyspace
             ks_dim: int,
             # upperleft coordinates of the keyspace
-            ks_ul: np.array,
+            ks_ul: np.ndarray,
             # lowerright coordinates of the keyspace
-            ks_lr: np.array,
+            ks_lr: np.ndarray,
             ht: dict[int, str],
             # TODO: create proper struct for neighbor (coordinates, IP)
-            neighbors: list[any] = []):
+            neighbors: list[Dht_Neighbor] = []):
         self.ks_dim = ks_dim
         self.ks_ul = ks_ul
         self.ks_lr = ks_lr
         self.ht = ht
         self.neighbors = neighbors
+        self.address = DHT_IP
 
 class Dht:
     def __init__(
@@ -53,6 +79,8 @@ class Dht:
         self.thread = thread
 
 def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
+    print(ti.sock.getsockname())
+    print((DHT_IP, DHT_UDP_PORT))
     ti.sock.bind((DHT_IP, DHT_UDP_PORT))
 
     po = select.poll()
@@ -60,6 +88,7 @@ def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
     po.register(ti.stop_read_fd, select.POLLIN)
 
     while True:
+        print(str.format("Neighbors: {0}", ctx.neighbors))
         fdev = po.poll()
 
         if not fdev:
@@ -74,10 +103,13 @@ def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
             # By the way we should only receive messages here and process them by subsequent functions.
             # Any wait for incoming info should be handled by a state machine and not any other sock.recvfrom (to be discussed)
             data, addr = ti.sock.recvfrom(DHT_MSG_LEN)
-            print(f"Received message with {len(data)} bytes from {addr[0]}(:{addr[1]}): {data.decode().strip()}")
-        
+            print(f"Received message with {len(data)} bytes from {addr[0]}(:{addr[1]}): {bson.loads(data)}")
+
             # TODO: process request further
-    
+            res = rec_request(data, ctx)
+            if res.success and res.send_to:
+                ti.sock.sendto(res.return_value, addr)
+
     os.close(ti.stop_read_fd)
     ti.sock.close()
 
@@ -107,7 +139,44 @@ def dht_new(ks_dim: int)-> Dht:
     return Dht(thread_info, ctx, thread)
 
 def dht_join(known_peers: list[str]) -> Dht:
-    pass
+    sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
+    sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
+
+    # for joining, multiple things need to happen:
+    # we send a request with a randomly generated position
+    r = random.randint(0, 2**32)
+    mess = gen_join_request(r, DHT_IP)
+
+    # TODO: this could go in a for loop
+    sock.sendto(mess, (known_peers[0], DHT_UDP_PORT))
+    # handle function calculates coords and data and updates neighbours
+    data, addr = sock.recvfrom(DHT_MSG_LEN)
+
+    # reset socket
+    sock.close()
+    sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
+    sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
+
+    r = messages.rec_request(data, None)
+
+    if r.success:
+        # TODO: we give notice to all neighbours
+        # TODO: we send an ack
+        ctx = r.return_value
+        print("Join successful")
+    else:
+        raise Exception("Join failed")
+
+    # then start thread
+    read, write = os.pipe()
+
+    thread_info = Dht_ThreadInfo(sock, read, write)
+
+    # spinning up worker thread
+    thread = threading.Thread(target=dht_thread, args=(thread_info, ctx,))
+    thread.start()
+
+    return Dht(thread_info, ctx, thread)
 
 def dht_leave(dht: Dht):
     # TODO: this is only for closing the socket correctly, Dht stuff is not handled at all!!
@@ -123,10 +192,16 @@ def dht_get(dht: Dht, key: any) -> str | None:
     pass
 
 def main():
+    global DHT_IP
     print("Hello from gangaba!")
     print(sys.argv)
-    
-    dht = dht_new(4)
+
+    if sys.argv[1] == "new":
+        DHT_IP = "127.0.0.2"
+        dht = dht_new(2)
+    if sys.argv[1] == "join":
+        DHT_IP = "127.0.0.3"
+        dht = dht_join(["127.0.0.2"])
     
     # what a nice syscall, waits for SIGINT
     signal.sigwait([signal.SIGINT])
