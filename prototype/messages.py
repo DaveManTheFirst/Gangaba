@@ -5,8 +5,6 @@ import utils
 import main
 from result import Result, ERR_BAD_REQUEST_TYPE, FAILURE, BAD_REQUEST_RESULT
 
-
-
 def gen_join_request(position, addr) -> bytes:
     return bson.dumps({
         "type": "join",

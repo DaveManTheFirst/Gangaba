@@ -57,6 +57,7 @@ def distance_between_coordinates(cord1, cord2) -> float:
     """
     return np.linalg.norm(cord1 - cord2)
 
+# Is there a reason for the return type being Result[T] instead of T?
 def split_hyperrectangle(hyperrectangle: tuple[np.ndarray, np.ndarray]) -> Result[tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]]:
     """
         Returns two halves of a hyperrectangle
@@ -96,6 +97,7 @@ def border_hyperrectangle(h1: tuple[np.ndarray, np.ndarray], h2: tuple[np.ndarra
     if not shares_axis:
         return False
 
+    # if this path is visited, wouldn't this indicate a broken keyspace partition?
     if not contained_in_hyperrectangle(ul2, h1) and not contained_in_hyperrectangle(lr2, h1):
         return False
 
