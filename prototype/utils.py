@@ -3,20 +3,21 @@ import random
 
 import numpy as np
 
-from result import Result
+from prototype.result import FAILURE
+from result import Result, ok, err, ERR_SEED_UNEXPECTED_TYPE
 
 BYTES_MD5 = 16
 BYTES_SHA256 = 32
 BYTES_SHA512 = 64
 
-def coordinates_from_unhashed_position(position, hl, kd) -> np.ndarray:
+def get_coordinates(seed: int | str, hl, kd) -> Result[np.ndarray]:
     """
-    Calculates a coordinate from a position
-    :param position: the unhashed position
+    Calculates a coordinate from a seed
+    :param seed: base value for coordinates
     :param hl: length of the hash in bits
     :param kd: dimension of the keyspace
     """
-    p = int(position)
+
     hl = int(hl/8)
     m = None
 
@@ -30,7 +31,13 @@ def coordinates_from_unhashed_position(position, hl, kd) -> np.ndarray:
 
     assert(m is not None)
 
-    m.update(p.to_bytes(8, byteorder='big'))
+    if type(seed) == int:
+        m.update(seed.to_bytes(8, byteorder='big'))
+    elif type(seed) == str:
+        m.update(seed.encode('utf-8'))
+    else:
+        return err(ERR_SEED_UNEXPECTED_TYPE)
+
     hashed_position = m.digest()
     size = int(hl / kd) # int conversion should not be necessary here, but I want to be safe
     cord = np.zeros(kd)
@@ -39,7 +46,7 @@ def coordinates_from_unhashed_position(position, hl, kd) -> np.ndarray:
     for i in range(kd):
         cord[i] = int.from_bytes(hashed_position[i*size:(i+1)*size], byteorder='big')
 
-    return cord
+    return ok(cord)
 
 def contained_in_hyperrectangle(cord: np.ndarray, hyperrectangle: tuple[np.ndarray, np.ndarray]) -> bool:
     """

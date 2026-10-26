@@ -8,13 +8,20 @@ class Result[T]:
     error_msg: str | None
     send_to: bool = False
 
+def ok[T](ret: T) -> Result[T]:
+    return Result(success=True, return_value=ret, error_msg=None)
+
+def err[T = None](error_msg: str) -> Result[T]:
+    return Result(success=False, return_value=None, error_msg=error_msg)
+
 # define some error messages
 ERR_GENERIC_ERROR = "Generic error"
 
 ERR_BAD_REQUEST_TYPE = "Bad request type"
 ERR_BAD_REQUEST = "Bad request"
+ERR_SEED_UNEXPECTED_TYPE = "Unexpected seed type"
 
 # define some responses
-FAILURE = Result(False, None, ERR_GENERIC_ERROR)
-SUCCESS = Result(True, None, None)
-BAD_REQUEST_RESULT = Result(success=False, return_value=None, error_msg=ERR_BAD_REQUEST)
+FAILURE = err(ERR_GENERIC_ERROR)
+SUCCESS = ok(None)
+BAD_REQUEST_RESULT = err(ERR_BAD_REQUEST)
