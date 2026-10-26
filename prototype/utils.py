@@ -43,7 +43,8 @@ def coordinates_from_unhashed_position(position, hl, kd) -> np.ndarray:
 
 def contained_in_hyperrectangle(cord: np.ndarray, hyperrectangle: tuple[np.ndarray, np.ndarray]) -> bool:
     """
-    Checks if a coordinate is contained in a hyperrectangle
+    Checks if a coordinate is contained in a hyperrectangle.
+    Only works for geometric analysis and not for content addresses!
     :param cord: the coordinate
     :param hyperrectangle: the hyperrectangle
     """
@@ -87,18 +88,37 @@ def border_hyperrectangle(h1: tuple[np.ndarray, np.ndarray], h2: tuple[np.ndarra
     :param h2: The second hyperrectangle
     """
     ul1, lr1, ul2, lr2 = h1[0], h1[1], h2[0], h2[1]
-    # one axis has to be equal on two points
-    shares_axis = False
-    for i in range(ul1.shape[0]):
-        if ul1[i] == lr2[i] or lr1[i] == ul2[i]:
-            shares_axis = True
+    # one axis has to be equal on two points if the hyperrectangles border each other
+    # missing edge case: if hyperrectangles only touch by one point they are treated as bordering
+    # not a problem for us for now, we define n8 neighborship or whatever this is called in more than two dims
+    # solution: one could check if hyperrectangles share more than one axis
+    shared_axis = None
+    axis_val = None
+    for i in range(len(ul1)):
+        if ul1[i] == lr2[i]:
+            shared_axis = i
+            axis_val = ul1[i]
+            break
+        if lr1[i] == ul2[i]:
+            shared_axis = i
+            axis_val = ul2[i]
             break
 
-    if not shares_axis:
+    if not shared_axis:
         return False
 
-    # if this path is visited, wouldn't this indicate a broken keyspace partition?
-    if not contained_in_hyperrectangle(ul2, h1) and not contained_in_hyperrectangle(lr2, h1):
+    # projecting points to shared hyperplane
+    ul1_p, lr1_p, ul2_p, lr2_p = ul1.copy(), lr1.copy(), ul2.copy(), lr2.copy()
+    ul1_p[shared_axis] = axis_val
+    lr1_p[shared_axis] = axis_val
+    ul2_p[shared_axis] = axis_val
+    lr2_p[shared_axis] = axis_val
+
+    # checks if (ul1_p, lr1_p) and (ul2_p, lr2_p) do not overlap and contain each other
+    if     (not contained_in_hyperrectangle(ul2_p, (ul1_p, lr1_p)) and
+            not contained_in_hyperrectangle(lr2_p, (ul1_p, lr1_p)) and
+            not contained_in_hyperrectangle(ul1_p, (ul2_p, lr2_p)) and
+            not contained_in_hyperrectangle(lr1_p, (ul2_p, lr2_p))):
         return False
 
     return True
