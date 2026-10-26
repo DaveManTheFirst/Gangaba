@@ -104,7 +104,7 @@ def border_hyperrectangle(h1: tuple[np.ndarray, np.ndarray], h2: tuple[np.ndarra
             axis_val = ul2[i]
             break
 
-    if not shared_axis:
+    if shared_axis is None:
         return False
 
     # projecting points to shared hyperplane
