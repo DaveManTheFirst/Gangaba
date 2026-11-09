@@ -6,7 +6,9 @@ class Result[T]:
     success: bool
     return_value: T | None
     error_msg: str | None
-    send_to: bool = False
+
+    def is_faulty(self):
+        return self.success is False or self.return_value is None
 
 def ok[T](ret: T) -> Result[T]:
     return Result(success=True, return_value=ret, error_msg=None)

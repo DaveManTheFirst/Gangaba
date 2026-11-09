@@ -11,11 +11,12 @@ import os
 
 import messages
 from messages import *
+from utils import BITS_MD5
 
 # Constants
 DHT_UDP_PORT = 37342
 DHT_IP       = "0.0.0.0"
-DHT_HASH_LEN = 128
+DHT_HASH_LEN = BITS_MD5
 DHT_MAX_DIM  = 16
 DHT_MSG_LEN  = 1024
 
@@ -105,10 +106,15 @@ def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
             data, addr = ti.sock.recvfrom(DHT_MSG_LEN)
             print(f"Received message with {len(data)} bytes from {addr[0]}(:{addr[1]}): {bson.loads(data)}")
 
-            # TODO: process request further
             res = rec_request(data, ctx)
-            if res.success and res.send_to:
-                ti.sock.sendto(res.return_value, addr)
+
+            # check if handler was successful and send data to peer if needed
+            if res.success and type(res.return_value) is OutgoingMessage:
+                out = res.return_value
+                b = ti.sock.sendto(out.data, (out.addr, DHT_UDP_PORT))
+                print("Sent", b, "to", out.addr)
+            else:
+                print("Failed to process received message:", res.error_msg)
 
     os.close(ti.stop_read_fd)
     ti.sock.close()
@@ -118,6 +124,7 @@ def dht_new(ks_dim: int)-> Dht:
     assert(math.log(ks_dim, 2).is_integer()), "ks_dim SHOULD be a power of 2 for proper keyspace initialization."
     assert(ks_dim > 1 and ks_dim <= DHT_MAX_DIM), f"ks_dim MUST be 2, 4, 8 or 16."
 
+    # TODO: Find a way that ks_lr is not converted into np.float64 as we loose precision in address
     ks_ul = np.zeros(ks_dim)
     ks_lr = np.ones(ks_dim) * 2**(DHT_HASH_LEN / ks_dim) # for ks_dim = 2: each coordinate can be between 0 and 2**64
 
@@ -147,17 +154,19 @@ def dht_join(known_peers: list[str]) -> Dht:
     r = random.randint(0, 2**32)
     mess = gen_join_request(r, DHT_IP)
 
-    # TODO: this could go in a for loop
+    # TODO: get rid of static port, save port in Dht_Neighbor struct
+    sock.bind((DHT_IP, DHT_UDP_PORT))
     sock.sendto(mess, (known_peers[0], DHT_UDP_PORT))
     # handle function calculates coords and data and updates neighbours
     data, addr = sock.recvfrom(DHT_MSG_LEN)
+    print(f"Received message with {len(data)} bytes from {addr[0]}(:{addr[1]}): {bson.loads(data)}")
 
     # reset socket
     sock.close()
     sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
     sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
 
-    r = messages.rec_request(data, None)
+    r = messages.rec_join_response(data)
 
     if r.success:
         # TODO: we give notice to all neighbours
@@ -169,7 +178,6 @@ def dht_join(known_peers: list[str]) -> Dht:
 
     # then start thread
     read, write = os.pipe()
-
     thread_info = Dht_ThreadInfo(sock, read, write)
 
     # spinning up worker thread
@@ -200,7 +208,7 @@ def main():
         DHT_IP = "127.0.0.2"
         dht = dht_new(2)
     if sys.argv[1] == "join":
-        DHT_IP = "127.0.0.3"
+        DHT_IP = sys.argv[2]
         dht = dht_join(["127.0.0.2"])
     
     # what a nice syscall, waits for SIGINT

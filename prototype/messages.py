@@ -1,35 +1,36 @@
 import bson
 import numpy as np
 
+from dataclasses import dataclass
+
 import utils
 import main
-from result import Result, ERR_BAD_REQUEST_TYPE, FAILURE, BAD_REQUEST_RESULT
+from result import Result, ERR_BAD_REQUEST_TYPE, FAILURE, BAD_REQUEST_RESULT, ok
+
+@dataclass
+class OutgoingMessage:
+    addr: str
+    data: bytes
+
+# Message Types
+DHT_MT_JOIN = 1
+DHT_MT_JOIN_RESPONSE = 2
 
 def gen_join_request(position, addr) -> bytes:
     return bson.dumps({
-        "type": "join",
+        "type": DHT_MT_JOIN,
         "position": position,
         "address": addr
     })
 
-def rec_request(data, ctx: main.Dht_Context | None) -> Result:
+def rec_join_response(data) -> Result[main.Dht_Context]:
     d = bson.loads(data)
 
     if not d.__contains__("type"):
         # TODO: if we want some logging or error handling
         return BAD_REQUEST_RESULT
 
-    if d["type"] == "join":
-        if not d.__contains__("position"):
-            return BAD_REQUEST_RESULT
-        if not d.__contains__("address"):
-            return BAD_REQUEST_RESULT
-        if ctx is None:
-            return FAILURE
-        r = handle_join_request(d["position"], d["address"], ctx)
-        r.send_to = True
-        return r
-    if d["type"] == "join_response":
+    if d["type"] == DHT_MT_JOIN_RESPONSE:
         if not d.__contains__("cords"):
             return BAD_REQUEST_RESULT
         if not d.__contains__("neighbors"):
@@ -38,20 +39,65 @@ def rec_request(data, ctx: main.Dht_Context | None) -> Result:
             return BAD_REQUEST_RESULT
         if not d.__contains__("giver"):
             return BAD_REQUEST_RESULT
+
         return handle_join_response(d)
 
+    return Result(success=False, return_value=None, error_msg=ERR_BAD_REQUEST_TYPE)
+
+def rec_request(data, ctx: main.Dht_Context) -> Result[OutgoingMessage | None]:
+    d = bson.loads(data)
+
+    if not d.__contains__("position"):
+        # TODO: if we want some logging or error handling
+        return BAD_REQUEST_RESULT
+
+    pos = d["position"]
+    coord = utils.get_coordinates(pos, main.DHT_HASH_LEN, ctx.ks_dim)
+
+    if coord.is_faulty():
+        # TODO: if we want some logging or error handling
+        return BAD_REQUEST_RESULT
+
+    # Is this message for someone else?
+    if not utils.contained_in_hyperrectangle(coord.return_value, (ctx.ks_ul, ctx.ks_lr)):
+        # calculate address of next peer
+        ret = utils.get_closest_neighbor(coord.return_value, ctx)
+
+        if ret.is_faulty():
+            return FAILURE
+
+        neighbor = ret.return_value
+
+        return ok(OutgoingMessage(neighbor.ip, data))
+
+    if not d.__contains__("type"):
+        # TODO: if we want some logging or error handling
+        return BAD_REQUEST_RESULT
+
+    if d["type"] == DHT_MT_JOIN:
+        if not d.__contains__("position"):
+            return BAD_REQUEST_RESULT
+        if not d.__contains__("address"):
+            return BAD_REQUEST_RESULT
+        r = handle_join_request(d["position"], d["address"], ctx)
+        if r.is_faulty():
+            return FAILURE
+        return ok(OutgoingMessage(d["address"], r.return_value))
 
     return Result(success=False, return_value=None, error_msg=ERR_BAD_REQUEST_TYPE)
 
 def handle_join_request(position, addr, ctx: main.Dht_Context) -> Result[bytes]:
     print("Handling join request")
-    cords = utils.coordinates_from_unhashed_position(position, main.DHT_HASH_LEN, ctx.ks_dim)
+    ret = utils.get_coordinates(position, main.DHT_HASH_LEN, ctx.ks_dim)
 
-    # if this request is for us, we need to work with it, if not, send it away to someone else
-    # TODO: we can for now assume that this request is for us
-    if not utils.contained_in_hyperrectangle(cords, (ctx.ks_ul, ctx.ks_lr)):
-        # TODO: send away
+    if ret.is_faulty():
         return FAILURE
+
+    cords = ret.return_value
+
+    # if this request is for us, we need to work with it
+    if not utils.contained_in_hyperrectangle(cords, (ctx.ks_ul, ctx.ks_lr)):
+        return BAD_REQUEST_RESULT
 
     # split the hyperrectangle into two halves
     r = utils.split_hyperrectangle((ctx.ks_ul, ctx.ks_lr))
@@ -76,7 +122,7 @@ def handle_join_request(position, addr, ctx: main.Dht_Context) -> Result[bytes]:
 
     # return a response
     resp = bson.dumps({
-        "type": "join_response",
+        "type": DHT_MT_JOIN_RESPONSE,
         "cords": [a.tolist() for a in ret_half],
         "neighbors": [n.to_dict() for n in ctx.neighbors],
         "data": s_ht,
@@ -99,11 +145,14 @@ def handle_join_response(d) -> Result[main.Dht_Context]:
     cords = d["cords"]
     ul, lr = np.array(cords[0]), np.array(cords[1])
 
+    # print(ul, lr, ul.dtype, lr.dtype)
+
     neighbors = [main.Dht_Neighbor.from_dict(d["giver"])]
     n_list = [main.Dht_Neighbor.from_dict(ng) for ng in d["neighbors"]]
     for n in n_list:
         if utils.border_hyperrectangle(cords, n.coords):
             neighbors.append(n)
+            # TODO: notify other neighbors that I exist!
 
     ctx = main.Dht_Context(ul.shape[0], ul, lr, d["data"])
     ctx.neighbors = neighbors

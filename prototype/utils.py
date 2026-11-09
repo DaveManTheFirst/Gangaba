@@ -1,14 +1,15 @@
 import hashlib
 import random
 
+import math
 import numpy as np
 
-from prototype.result import FAILURE
-from result import Result, ok, err, ERR_SEED_UNEXPECTED_TYPE
+import main
+from result import Result, ok, err, ERR_SEED_UNEXPECTED_TYPE, FAILURE
 
-BYTES_MD5 = 16
-BYTES_SHA256 = 32
-BYTES_SHA512 = 64
+BITS_MD5 = 128
+BITS_SHA256 = 256
+BITS_SHA512 = 512
 
 def get_coordinates(seed: int | str, hl, kd) -> Result[np.ndarray]:
     """
@@ -18,15 +19,14 @@ def get_coordinates(seed: int | str, hl, kd) -> Result[np.ndarray]:
     :param kd: dimension of the keyspace
     """
 
-    hl = int(hl/8)
     m = None
 
     # 128 is suboptimal because md5 is not secure
-    if hl == BYTES_MD5:
+    if hl == BITS_MD5:
         m = hashlib.md5()
-    elif hl == BYTES_SHA256:
+    elif hl == BITS_SHA256:
         m = hashlib.sha256()
-    elif hl == BYTES_SHA512:
+    elif hl == BITS_SHA512:
         m = hashlib.sha512()
 
     assert(m is not None)
@@ -39,7 +39,7 @@ def get_coordinates(seed: int | str, hl, kd) -> Result[np.ndarray]:
         return err(ERR_SEED_UNEXPECTED_TYPE)
 
     hashed_position = m.digest()
-    size = int(hl / kd) # int conversion should not be necessary here, but I want to be safe
+    size = int(hl / (8 * kd)) # int conversion should not be necessary here, but I want to be safe
     cord = np.zeros(kd)
 
     # wow, this IDE is crazy it suggested this method to me, without me having typed anything expect "for"
@@ -130,5 +130,19 @@ def border_hyperrectangle(h1: tuple[np.ndarray, np.ndarray], h2: tuple[np.ndarra
 
     return True
 
+def get_closest_neighbor(coord: np.ndarray, ctx: main.Dht_Context) -> Result[main.Dht_Neighbor]:
+    closest: main.Dht_Neighbor | None = None
+    closest_d = math.inf
 
+    for neighbor in ctx.neighbors:
+        m = (neighbor.coords[1] - neighbor.coords[0]) / 2 + neighbor.coords[0]
+        d = distance_between_coordinates(m, coord)
+        if d < closest_d:
+            closest_d = d
+            closest = neighbor
 
+    # This should not happen
+    if not closest:
+        return FAILURE
+
+    return ok(closest)
