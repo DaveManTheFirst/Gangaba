@@ -1,2 +1,4 @@
-.idea
-.venv
+# local config or binary files
+.idea/
+.venv/
+__pycache__/
