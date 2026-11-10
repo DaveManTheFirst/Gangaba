@@ -1,9 +1,8 @@
 import random
 import socket as sk
-from dataclasses import dataclass
 import sys
 import math
-import numpy as np
+from dataclasses import dataclass
 import threading
 import signal
 import select
@@ -80,8 +79,6 @@ class Dht:
         self.thread = thread
 
 def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
-    print(ti.sock.getsockname())
-    print((DHT_IP, DHT_UDP_PORT))
     ti.sock.bind((DHT_IP, DHT_UDP_PORT))
 
     po = select.poll()
@@ -113,7 +110,7 @@ def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
                 out = res.return_value
                 b = ti.sock.sendto(out.data, (out.addr, DHT_UDP_PORT))
                 print("Sent", b, "to", out.addr)
-            else:
+            elif not res.success:
                 print("Failed to process received message:", res.error_msg)
 
     os.close(ti.stop_read_fd)
@@ -161,11 +158,6 @@ def dht_join(known_peers: list[str]) -> Dht:
     data, addr = sock.recvfrom(DHT_MSG_LEN)
     print(f"Received message with {len(data)} bytes from {addr[0]}(:{addr[1]}): {bson.loads(data)}")
 
-    # reset socket
-    sock.close()
-    sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
-    sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
-
     r = messages.rec_join_response(data)
 
     if r.success:
@@ -175,6 +167,30 @@ def dht_join(known_peers: list[str]) -> Dht:
         print("Join successful")
     else:
         raise Exception("Join failed")
+
+    assert ctx is not None
+
+    giver_ip = addr[0]
+    giver = None
+    other_n = []
+    for n in ctx.neighbors:
+        if n.ip == giver_ip:
+            giver = n
+        else:
+            other_n.append(n)
+
+    assert giver is not None
+
+    me = Dht_Neighbor((ctx.ks_ul, ctx.ks_lr), ctx.address)
+
+    for n in other_n:
+        message = messages.gen_new_neighbor_notification(me, giver, n)
+        sock.sendto(message, (n.ip, DHT_UDP_PORT))
+
+    # reset socket
+    sock.close()
+    sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
+    sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
 
     # then start thread
     read, write = os.pipe()
@@ -193,23 +209,25 @@ def dht_leave(dht: Dht):
     os.close(dht.thread_info.stop_write_fd)
     dht.thread.join()
 
-def dht_set(dht: Dht, key: any, value: str):
+def dht_set(dht: Dht, key: object, value: str):
     pass
 
-def dht_get(dht: Dht, key: any) -> str | None:
+def dht_get(dht: Dht, key: object) -> str | None:
     pass
 
 def main():
     global DHT_IP
     print("Hello from gangaba!")
-    print(sys.argv)
 
+    dht = None
     if sys.argv[1] == "new":
         DHT_IP = "127.0.0.2"
         dht = dht_new(2)
     if sys.argv[1] == "join":
         DHT_IP = sys.argv[2]
         dht = dht_join(["127.0.0.2"])
+
+    assert dht is not None
     
     # what a nice syscall, waits for SIGINT
     signal.sigwait([signal.SIGINT])

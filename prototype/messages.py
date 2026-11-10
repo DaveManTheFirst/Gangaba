@@ -13,14 +13,26 @@ class OutgoingMessage:
     data: bytes
 
 # Message Types
-DHT_MT_JOIN = 1
+DHT_MT_JOIN_REQUEST = 1
 DHT_MT_JOIN_RESPONSE = 2
+DHT_MT_NEW_NEIGHBOR = 3
+# DHT_MT_SET = 4
+# DHT_MT_GET = 5
 
 def gen_join_request(position, addr) -> bytes:
     return bson.dumps({
-        "type": DHT_MT_JOIN,
+        "type": DHT_MT_JOIN_REQUEST,
         "position": position,
         "address": addr
+    })
+
+def gen_new_neighbor_notification(me: main.Dht_Neighbor, giver: main.Dht_Neighbor, target: main.Dht_Neighbor) -> bytes:
+    return bson.dumps({
+        "type": DHT_MT_NEW_NEIGHBOR,
+        "update": [
+            giver.to_dict(),
+            me.to_dict()
+        ]
     })
 
 def rec_join_response(data) -> Result[main.Dht_Context]:
@@ -44,8 +56,17 @@ def rec_join_response(data) -> Result[main.Dht_Context]:
 
     return Result(success=False, return_value=None, error_msg=ERR_BAD_REQUEST_TYPE)
 
-def rec_request(data, ctx: main.Dht_Context) -> Result[OutgoingMessage | None]:
+def rec_request(data, ctx: main.Dht_Context) -> Result[None | OutgoingMessage]:
     d = bson.loads(data)
+
+    if not d.__contains__("type"):
+        # TODO: if we want some logging or error handling
+        return BAD_REQUEST_RESULT
+
+    if d["type"] == DHT_MT_NEW_NEIGHBOR:
+        update: list[main.Dht_Neighbor] = [ main.Dht_Neighbor.from_dict(n) for n in d["update"] ]
+        handle_new_neighbor(ctx, update)
+        return ok(None)
 
     if not d.__contains__("position"):
         # TODO: if we want some logging or error handling
@@ -70,11 +91,7 @@ def rec_request(data, ctx: main.Dht_Context) -> Result[OutgoingMessage | None]:
 
         return ok(OutgoingMessage(neighbor.ip, data))
 
-    if not d.__contains__("type"):
-        # TODO: if we want some logging or error handling
-        return BAD_REQUEST_RESULT
-
-    if d["type"] == DHT_MT_JOIN:
+    if d["type"] == DHT_MT_JOIN_REQUEST:
         if not d.__contains__("position"):
             return BAD_REQUEST_RESULT
         if not d.__contains__("address"):
@@ -141,11 +158,16 @@ def handle_join_request(position, addr, ctx: main.Dht_Context) -> Result[bytes]:
     print("Sent coords: {}; {}".format(ret_half[0], ret_half[1]))
     return Result(success=True, return_value=resp, error_msg=None)
 
+def handle_new_neighbor(ctx: main.Dht_Context, update: list[main.Dht_Neighbor]):
+    ips = [u.ip for u in update]
+    for i in range(len(ctx.neighbors)):
+        if ctx.neighbors[i].ip in ips:
+            ctx.neighbors.pop(i)
+    ctx.neighbors.extend(update)
+
 def handle_join_response(d) -> Result[main.Dht_Context]:
     cords = d["cords"]
     ul, lr = np.array(cords[0]), np.array(cords[1])
-
-    # print(ul, lr, ul.dtype, lr.dtype)
 
     neighbors = [main.Dht_Neighbor.from_dict(d["giver"])]
     n_list = [main.Dht_Neighbor.from_dict(ng) for ng in d["neighbors"]]
