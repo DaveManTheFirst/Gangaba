@@ -109,7 +109,7 @@ def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
             if res.success and type(res.return_value) is OutgoingMessage:
                 out = res.return_value
                 b = ti.sock.sendto(out.data, (out.addr, DHT_UDP_PORT))
-                print("Sent", b, "to", out.addr)
+                print("Sent", b, "bytes to", out.addr, ", message =", bson.loads(out.data))
             elif not res.success:
                 print("Failed to process received message:", res.error_msg)
 
@@ -163,28 +163,28 @@ def dht_join(known_peers: list[str]) -> Dht:
     if r.success:
         # TODO: we give notice to all neighbours
         # TODO: we send an ack
-        ctx = r.return_value
+        cn = r.return_value
         print("Join successful")
     else:
         raise Exception("Join failed")
 
-    assert ctx is not None
+    assert cn is not None
+
+    # rec_join_message returns ctx and the neighbors of the zone giver, cannot be recreated from own neighbors
+    ctx, giver_neighbors = cn
 
     giver_ip = addr[0]
     giver = None
-    other_n = []
     for n in ctx.neighbors:
         if n.ip == giver_ip:
             giver = n
-        else:
-            other_n.append(n)
 
     assert giver is not None
 
     me = Dht_Neighbor((ctx.ks_ul, ctx.ks_lr), ctx.address)
 
-    for n in other_n:
-        message = messages.gen_new_neighbor_notification(me, giver, n)
+    for n in giver_neighbors:
+        message = messages.gen_new_neighbor_notification(me, giver)
         sock.sendto(message, (n.ip, DHT_UDP_PORT))
 
     # reset socket
@@ -205,7 +205,6 @@ def dht_join(known_peers: list[str]) -> Dht:
 def dht_leave(dht: Dht):
     # TODO: this is only for closing the socket correctly, Dht stuff is not handled at all!!
     # signal thread via pipe that it should finish
-    os.write(dht.thread_info.stop_write_fd, b"\0")
     os.close(dht.thread_info.stop_write_fd)
     dht.thread.join()
 

@@ -26,7 +26,7 @@ def gen_join_request(position, addr) -> bytes:
         "address": addr
     })
 
-def gen_new_neighbor_notification(me: main.Dht_Neighbor, giver: main.Dht_Neighbor, target: main.Dht_Neighbor) -> bytes:
+def gen_new_neighbor_notification(me: main.Dht_Neighbor, giver: main.Dht_Neighbor) -> bytes:
     return bson.dumps({
         "type": DHT_MT_NEW_NEIGHBOR,
         "update": [
@@ -35,7 +35,7 @@ def gen_new_neighbor_notification(me: main.Dht_Neighbor, giver: main.Dht_Neighbo
         ]
     })
 
-def rec_join_response(data) -> Result[main.Dht_Context]:
+def rec_join_response(data) -> Result[tuple[main.Dht_Context, list[main.Dht_Neighbor]]]:
     d = bson.loads(data)
 
     if not d.__contains__("type"):
@@ -154,8 +154,8 @@ def handle_join_request(position, addr, ctx: main.Dht_Context) -> Result[bytes]:
 
     ctx.neighbors = new_neighbors
 
-    print("New coords: {}; {}".format(ctx.ks_ul, ctx.ks_lr))
-    print("Sent coords: {}; {}".format(ret_half[0], ret_half[1]))
+    print("New coords: {}, {}".format(ctx.ks_ul, ctx.ks_lr))
+    print("Sent coords: {}, {}".format(ret_half[0], ret_half[1]))
     return Result(success=True, return_value=resp, error_msg=None)
 
 def handle_new_neighbor(ctx: main.Dht_Context, update: list[main.Dht_Neighbor]):
@@ -163,9 +163,11 @@ def handle_new_neighbor(ctx: main.Dht_Context, update: list[main.Dht_Neighbor]):
     for i in range(len(ctx.neighbors)):
         if ctx.neighbors[i].ip in ips:
             ctx.neighbors.pop(i)
-    ctx.neighbors.extend(update)
+    for u in update:
+        if utils.border_hyperrectangle((ctx.ks_ul, ctx.ks_lr), u.coords):
+            ctx.neighbors.append(u)
 
-def handle_join_response(d) -> Result[main.Dht_Context]:
+def handle_join_response(d) -> Result[tuple[main.Dht_Context, list[main.Dht_Neighbor]]]:
     cords = d["cords"]
     ul, lr = np.array(cords[0]), np.array(cords[1])
 
@@ -174,10 +176,9 @@ def handle_join_response(d) -> Result[main.Dht_Context]:
     for n in n_list:
         if utils.border_hyperrectangle(cords, n.coords):
             neighbors.append(n)
-            # TODO: notify other neighbors that I exist!
 
     ctx = main.Dht_Context(ul.shape[0], ul, lr, d["data"])
     ctx.neighbors = neighbors
 
-    print("New coords: {}; {}".format(ctx.ks_ul, ctx.ks_lr))
-    return Result(success=True, return_value=ctx, error_msg=None)
+    print("New coords: {}, {}".format(ctx.ks_ul, ctx.ks_lr))
+    return Result(success=True, return_value=(ctx, n_list), error_msg=None)
