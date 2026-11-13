@@ -81,7 +81,7 @@ def distance_between_coordinates(cord1, cord2) -> float:
     return np.linalg.norm(cord1 - cord2)
 
 # Is there a reason for the return type being Result[T] instead of T?
-def split_hyperrectangle(hyperrectangle: tuple[np.ndarray, np.ndarray], rng_seed: None) -> Result[tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]]:
+def split_hyperrectangle(hyperrectangle: tuple[np.ndarray, np.ndarray], rng_seed = None) -> Result[tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]]:
     """
         Returns two halves of a hyperrectangle
         :param hyperrectangle: the hyperrectangle
