@@ -18,6 +18,8 @@ DHT_IP       = "0.0.0.0"
 DHT_KEY_BITS = BITS_TEST
 DHT_KEY_DIM  = 2
 DHT_MSG_LEN  = 1024
+DHT_VIZ      = True
+DHT_VIZ_IP = '127.0.0.69'
 
 # Maybe rework this into Dht, Dht_Context, Dht_Node, Dht_Neighbor
 
@@ -110,6 +112,10 @@ def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
                 out = res.return_value
                 b = ti.sock.sendto(out.data, (out.addr, DHT_UDP_PORT))
                 print("Sent", b, "bytes to", out.addr, ", message =", bson.loads(out.data))
+
+                if DHT_VIZ:
+                    ti.sock.sendto(out.data, (DHT_VIZ_IP, DHT_UDP_PORT))
+
             elif not res.success:
                 print("Failed to process received message:", res.error_msg)
 
