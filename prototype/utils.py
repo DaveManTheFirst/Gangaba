@@ -10,17 +10,11 @@ from result import Result, ok, err, ERR_SEED_UNEXPECTED_TYPE, FAILURE
 BITS_MD5 = 128
 BITS_SHA256 = 256
 BITS_SHA512 = 512
+VALID_HASH_LENGTHS = [BITS_MD5, BITS_SHA256, BITS_SHA512]
+BITS_TEST = 8
 
-def get_coordinates(seed: int | str, hl, kd) -> Result[np.ndarray]:
-    """
-    Calculates a coordinate from a seed
-    :param seed: base value for coordinates
-    :param hl: length of the hash in bits
-    :param kd: dimension of the keyspace
-    """
-
+def gen_hash(seed: int | str, hl) -> Result[bytes]:
     m = None
-
     # 128 is suboptimal because md5 is not secure
     if hl == BITS_MD5:
         m = hashlib.md5()
@@ -29,7 +23,8 @@ def get_coordinates(seed: int | str, hl, kd) -> Result[np.ndarray]:
     elif hl == BITS_SHA512:
         m = hashlib.sha512()
 
-    assert(m is not None)
+    if m is None:
+        return FAILURE
 
     if type(seed) == int:
         m.update(seed.to_bytes(8, byteorder='big'))
@@ -38,13 +33,33 @@ def get_coordinates(seed: int | str, hl, kd) -> Result[np.ndarray]:
     else:
         return err(ERR_SEED_UNEXPECTED_TYPE)
 
-    hashed_position = m.digest()
+    return ok(m.digest())
+
+def get_coordinates(seed: int | str, hl, kd) -> Result[np.ndarray]:
+    """
+    Calculates a coordinate from a seed, if the hl is a valid hash length, the seed is hashed
+    IF the hash length is not a given hash length, the seed will be used as is
+    :param seed: base value for coordinates
+    :param hl: length of the hash in bits
+    :param kd: dimension of the keyspace
+    """
+
+    if hl in VALID_HASH_LENGTHS:
+        r = gen_hash(seed, hl)
+        if r.is_faulty():
+            return r
+        pos = gen_hash(seed, hl).return_value
+    else:
+        if not isinstance(seed, int):
+            return err(ERR_SEED_UNEXPECTED_TYPE)
+        pos = seed.to_bytes(byteorder='big')
+
     size = int(hl / (8 * kd)) # int conversion should not be necessary here, but I want to be safe
     cord = np.zeros(kd)
 
     # wow, this IDE is crazy it suggested this method to me, without me having typed anything expect "for"
     for i in range(kd):
-        cord[i] = int.from_bytes(hashed_position[i*size:(i+1)*size], byteorder='big')
+        cord[i] = int.from_bytes(pos[i*size:(i+1)*size], byteorder='big')
 
     return ok(cord)
 
@@ -66,13 +81,16 @@ def distance_between_coordinates(cord1, cord2) -> float:
     return np.linalg.norm(cord1 - cord2)
 
 # Is there a reason for the return type being Result[T] instead of T?
-def split_hyperrectangle(hyperrectangle: tuple[np.ndarray, np.ndarray]) -> Result[tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]]:
+def split_hyperrectangle(hyperrectangle: tuple[np.ndarray, np.ndarray], rng_seed = None) -> Result[tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]]:
     """
         Returns two halves of a hyperrectangle
         :param hyperrectangle: the hyperrectangle
+        :param rng_seed: the random number generator seed, default is None
         """
     ul, lr = hyperrectangle[0], hyperrectangle[1]
     # choose a random axis, TODO: we could test if this makes any noticeable difference
+    if rng_seed is not None:
+        random.seed(rng_seed)
     axis = random.randint(0, ul.shape[0] - 1)
     dist = abs(lr[axis] - ul[axis]) / 2
 

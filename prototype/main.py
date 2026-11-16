@@ -10,14 +10,16 @@ import os
 
 import messages
 from messages import *
-from utils import BITS_MD5
+from utils import BITS_TEST
 
 # Constants
 DHT_UDP_PORT = 37342
 DHT_IP       = "0.0.0.0"
-DHT_HASH_LEN = BITS_MD5
-DHT_MAX_DIM  = 16
+DHT_KEY_BITS = BITS_TEST
+DHT_KEY_DIM  = 2
 DHT_MSG_LEN  = 1024
+DHT_VIZ      = True
+DHT_VIZ_IP = '127.0.0.69'
 
 # Maybe rework this into Dht, Dht_Context, Dht_Node, Dht_Neighbor
 
@@ -110,6 +112,10 @@ def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
                 out = res.return_value
                 b = ti.sock.sendto(out.data, (out.addr, DHT_UDP_PORT))
                 print("Sent", b, "bytes to", out.addr, ", message =", bson.loads(out.data))
+
+                if DHT_VIZ:
+                    ti.sock.sendto(out.data, (DHT_VIZ_IP, DHT_UDP_PORT))
+
             elif not res.success:
                 print("Failed to process received message:", res.error_msg)
 
@@ -119,11 +125,11 @@ def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
 # Initializes a new Dht
 def dht_new(ks_dim: int)-> Dht:
     assert(math.log(ks_dim, 2).is_integer()), "ks_dim SHOULD be a power of 2 for proper keyspace initialization."
-    assert(ks_dim > 1 and ks_dim <= DHT_MAX_DIM), f"ks_dim MUST be 2, 4, 8 or 16."
+    assert(ks_dim > 1 and ks_dim <= DHT_KEY_DIM), f"ks_dim MUST be 2, 4, 8 or 16."
 
     # TODO: Find a way that ks_lr is not converted into np.float64 as we loose precision in address
     ks_ul = np.zeros(ks_dim)
-    ks_lr = np.ones(ks_dim) * 2**(DHT_HASH_LEN / ks_dim) # for ks_dim = 2: each coordinate can be between 0 and 2**64
+    ks_lr = np.ones(ks_dim) * 2**(DHT_KEY_BITS / ks_dim) # for ks_dim = 2: each coordinate can be between 0 and 2**64
 
     ht = dict()
 
@@ -142,13 +148,15 @@ def dht_new(ks_dim: int)-> Dht:
 
     return Dht(thread_info, ctx, thread)
 
-def dht_join(known_peers: list[str]) -> Dht:
+def dht_join(known_peers: list[str], rng_seed = None) -> Dht:
     sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
     sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
 
     # for joining, multiple things need to happen:
     # we send a request with a randomly generated position
-    r = random.randint(0, 2**32)
+    if rng_seed is not None:
+        random.seed(rng_seed)
+    r = random.randint(0, 2 ** DHT_KEY_BITS)
     mess = gen_join_request(r, DHT_IP)
 
     # TODO: get rid of static port, save port in Dht_Neighbor struct
@@ -224,7 +232,7 @@ def main():
         dht = dht_new(2)
     if sys.argv[1] == "join":
         DHT_IP = sys.argv[2]
-        dht = dht_join(["127.0.0.2"])
+        dht = dht_join(["127.0.0.2"], rng_seed=str(1337) + DHT_IP)
 
     assert dht is not None
     

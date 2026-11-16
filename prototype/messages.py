@@ -73,7 +73,7 @@ def rec_request(data, ctx: main.Dht_Context) -> Result[None | OutgoingMessage]:
         return BAD_REQUEST_RESULT
 
     pos = d["position"]
-    coord = utils.get_coordinates(pos, main.DHT_HASH_LEN, ctx.ks_dim)
+    coord = utils.get_coordinates(pos, main.DHT_KEY_BITS, ctx.ks_dim)
 
     if coord.is_faulty():
         # TODO: if we want some logging or error handling
@@ -105,7 +105,7 @@ def rec_request(data, ctx: main.Dht_Context) -> Result[None | OutgoingMessage]:
 
 def handle_join_request(position, addr, ctx: main.Dht_Context) -> Result[bytes]:
     print("Handling join request")
-    ret = utils.get_coordinates(position, main.DHT_HASH_LEN, ctx.ks_dim)
+    ret = utils.get_coordinates(position, main.DHT_KEY_BITS, ctx.ks_dim)
 
     if ret.is_faulty():
         return FAILURE
@@ -160,9 +160,8 @@ def handle_join_request(position, addr, ctx: main.Dht_Context) -> Result[bytes]:
 
 def handle_new_neighbor(ctx: main.Dht_Context, update: list[main.Dht_Neighbor]):
     ips = [u.ip for u in update]
-    for i in range(len(ctx.neighbors)):
-        if ctx.neighbors[i].ip in ips:
-            ctx.neighbors.pop(i)
+
+    ctx.neighbors = [n for n in ctx.neighbors if n.ip not in ips]
     for u in update:
         if utils.border_hyperrectangle((ctx.ks_ul, ctx.ks_lr), u.coords):
             ctx.neighbors.append(u)
