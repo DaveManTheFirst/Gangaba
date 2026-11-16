@@ -14,6 +14,7 @@ from utils import BITS_TEST
 
 # Constants
 DHT_UDP_PORT = 37342
+DHT_TCP_PORT = DHT_UDP_PORT + 1
 DHT_IP       = "0.0.0.0"
 DHT_KEY_BITS = BITS_TEST
 DHT_KEY_DIM  = 2
@@ -59,7 +60,7 @@ class Dht_Context:
             ks_ul: np.ndarray,
             # lowerright coordinates of the keyspace
             ks_lr: np.ndarray,
-            ht: dict[int, str],
+            ht: dict[int | str, str],
             # TODO: create proper struct for neighbor (coordinates, IP)
             neighbors: list[Dht_Neighbor] = []):
         self.ks_dim = ks_dim
@@ -216,11 +217,105 @@ def dht_leave(dht: Dht):
     os.close(dht.thread_info.stop_write_fd)
     dht.thread.join()
 
-def dht_set(dht: Dht, key: object, value: str):
-    pass
+def dht_set(dht: Dht, key: str | int, value: str):
+    # does this key belong to me?
+    # 1. derive position from key
+    res = utils.get_coordinates(key, BITS_TEST, dht.ctx.ks_dim)
+    if res.is_faulty():
+        return
 
-def dht_get(dht: Dht, key: object) -> str | None:
-    pass
+    coord = res.return_value
+
+    if utils.contained_in_hyperrectangle(coord, (dht.ctx.ks_ul, dht.ctx.ks_lr)):
+        dht.ctx.ht[key] = value
+
+    udp_sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
+
+    # 2. generate message for peer
+    message = messages.gen_set_request(dht.ctx.address, key)
+
+    res = utils.get_closest_neighbor(coord, dht.ctx)
+    if res.is_faulty():
+        return
+
+    neighbor = res.return_value
+
+    tcp_sock = sk.socket(sk.AF_INET, sk.SOCK_STREAM)
+    tcp_sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
+    tcp_sock.bind((DHT_IP, DHT_TCP_PORT))
+    tcp_sock.listen(1)
+
+    udp_sock.sendto(message, (neighbor.ip, DHT_UDP_PORT))
+
+    conn, _ = tcp_sock.accept()
+
+    message = bson.dumps({
+        "value": value,
+    })
+    sent_pos = 0
+    while sent_pos < len(message):
+        sent_bytes = conn.send(message[sent_pos:])
+        if sent_bytes == 0:
+            raise RuntimeError("broken socket")
+        sent_pos += sent_bytes
+
+    tcp_sock.close()
+
+def dht_get(dht: Dht, key: int | str) -> str | None:
+    # does this key belong to me?
+    # 1. derive position from key
+    res = utils.get_coordinates(key, BITS_TEST, dht.ctx.ks_dim)
+    if res.is_faulty():
+        return None
+
+    coord = res.return_value
+
+    if utils.contained_in_hyperrectangle(coord, (dht.ctx.ks_ul, dht.ctx.ks_lr)):
+        if key not in dht.ctx.ht:
+            return None
+        return dht.ctx.ht[key]
+
+    udp_sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
+
+    # 2. generate message for peer
+    message = messages.gen_get_request(dht.ctx.address, key)
+
+    res = utils.get_closest_neighbor(coord, dht.ctx)
+    if res.is_faulty():
+        return None
+
+    neighbor = res.return_value
+
+    tcp_sock = sk.socket(sk.AF_INET, sk.SOCK_STREAM)
+    tcp_sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
+    tcp_sock.bind((DHT_IP, DHT_TCP_PORT))
+    tcp_sock.listen(1)
+
+    udp_sock.sendto(message, (neighbor.ip, DHT_UDP_PORT))
+
+    conn, _ = tcp_sock.accept()
+
+    chunks = []
+    with conn:
+        while True:
+            data = conn.recv(1024)
+            if not data:
+                break
+            chunks.append(data)
+
+    tcp_sock.close()
+    msg_bytes = b"".join(chunks)
+
+    message = bson.loads(msg_bytes)
+    if not "result" in message:
+        print("Malformed get_response (missing result)")
+        return None
+    if message["result"] == "failure":
+        return None
+    if not "value" in message:
+        print("Malformed get_response (missing value)")
+        return None
+    return message["value"]
 
 def main():
     global DHT_IP
@@ -235,9 +330,32 @@ def main():
         dht = dht_join(["127.0.0.2"], rng_seed=str(1337) + DHT_IP)
 
     assert dht is not None
-    
-    # what a nice syscall, waits for SIGINT
-    signal.sigwait([signal.SIGINT])
+
+    import re
+    set_reg = re.compile(r"\[(?P<key>\w+)\]\s+=\s+(?P<value>\w+)")
+    get_reg = re.compile(r"\[(?P<key>\w+)\]")
+
+    while True:
+        try:
+            i = input("> ")
+        except EOFError:
+            break
+        if i == "exit":
+            break
+
+        sr = set_reg.fullmatch(i)
+        if sr is not None:
+            key = sr.group("key")
+            value = sr.group("value")
+
+            dht_set(dht, key, value)
+            continue
+
+        gr = get_reg.fullmatch(i)
+        if gr is not None:
+            key = gr.group("key")
+            value = dht_get(dht, key)
+            print(value)
 
     print("\nShutting down...")
     dht_leave(dht)

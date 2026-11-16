@@ -1,3 +1,4 @@
+from asyncio import timeout
 from dataclasses import dataclass
 import matplotlib
 matplotlib.use("QtAgg")
@@ -62,10 +63,7 @@ def run(sock: socket.socket, stop_rd_fd: int, stop_wr_fd: int, ax):
     po.register(stop_rd_fd, select.POLLIN)
 
     while True:
-        fdev = po.poll()
-
-        if not fdev:
-            continue
+        fdev = po.poll(100)
 
         # message through pipe received
         if any(fd == stop_rd_fd for fd, _ in fdev):
@@ -92,7 +90,7 @@ def run(sock: socket.socket, stop_rd_fd: int, stop_wr_fd: int, ax):
                                    edgecolor="black")
                 ax.add_patch(square)
 
-            plt.pause(0.01)
+        plt.pause(0.01)
 
     os.close(stop_rd_fd)
     sock.close()

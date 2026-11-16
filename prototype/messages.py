@@ -1,5 +1,6 @@
 import bson
 import numpy as np
+import socket as sk
 
 from dataclasses import dataclass
 
@@ -16,8 +17,8 @@ class OutgoingMessage:
 DHT_MT_JOIN_REQUEST = 1
 DHT_MT_JOIN_RESPONSE = 2
 DHT_MT_NEW_NEIGHBOR = 3
-# DHT_MT_SET = 4
-# DHT_MT_GET = 5
+DHT_MT_SET = 4
+DHT_MT_GET = 5
 
 def gen_join_request(position, addr) -> bytes:
     return bson.dumps({
@@ -33,6 +34,20 @@ def gen_new_neighbor_notification(me: main.Dht_Neighbor, giver: main.Dht_Neighbo
             giver.to_dict(),
             me.to_dict()
         ]
+    })
+
+def gen_get_request(my_address: str, key: int | str):
+    return bson.dumps({
+        "type": DHT_MT_GET,
+        "issuer": my_address,
+        "position": key
+    })
+
+def gen_set_request(my_address: str, key: int | str):
+    return bson.dumps({
+        "type": DHT_MT_SET,
+        "issuer": my_address,
+        "position": key
     })
 
 def rec_join_response(data) -> Result[tuple[main.Dht_Context, list[main.Dht_Neighbor]]]:
@@ -92,14 +107,68 @@ def rec_request(data, ctx: main.Dht_Context) -> Result[None | OutgoingMessage]:
         return ok(OutgoingMessage(neighbor.ip, data))
 
     if d["type"] == DHT_MT_JOIN_REQUEST:
-        if not d.__contains__("position"):
-            return BAD_REQUEST_RESULT
         if not d.__contains__("address"):
             return BAD_REQUEST_RESULT
         r = handle_join_request(d["position"], d["address"], ctx)
         if r.is_faulty():
             return FAILURE
         return ok(OutgoingMessage(d["address"], r.return_value))
+
+    if d["type"] == DHT_MT_GET:
+        if not d.__contains__("issuer"):
+            return BAD_REQUEST_RESULT
+
+        addr = d["issuer"]
+        key = pos
+
+        message = bson.dumps({
+            "result": "failure"
+        })
+
+        if key in ctx.ht:
+            message = bson.dumps({
+                "result": "success",
+                "value": ctx.ht[key],
+            })
+
+        tcp_sock = sk.socket(sk.AF_INET, sk.SOCK_STREAM)
+        tcp_sock.connect((addr, main.DHT_TCP_PORT))
+
+        sent_pos = 0
+        while sent_pos < len(message):
+            sent_bytes = tcp_sock.send(message[sent_pos:])
+            if sent_bytes == 0:
+                raise RuntimeError("broken socket")
+            sent_pos += sent_bytes
+
+        tcp_sock.close()
+        return ok(None)
+
+    if d["type"] == DHT_MT_SET:
+        addr = d["issuer"]
+        key = pos
+
+        tcp_sock = sk.socket(sk.AF_INET, sk.SOCK_STREAM)
+        tcp_sock.connect((addr, main.DHT_TCP_PORT))
+
+        chunks = []
+        with tcp_sock:
+            while True:
+                data = tcp_sock.recv(1024)
+                if not data:
+                    break
+                chunks.append(data)
+
+        tcp_sock.close()
+
+        msg_bytes = b"".join(chunks)
+
+        message = bson.loads(msg_bytes)
+        if not "value" in message:
+            return FAILURE
+
+        ctx.ht[key] = message["value"]
+        return ok(None)
 
     return Result(success=False, return_value=None, error_msg=ERR_BAD_REQUEST_TYPE)
 
