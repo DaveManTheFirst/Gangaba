@@ -1,9 +1,9 @@
 import bson
 import numpy as np
-import socket as sk
 
 from dataclasses import dataclass
 
+import socket_handling
 import utils
 import main
 from result import Result, ERR_BAD_REQUEST_TYPE, FAILURE, BAD_REQUEST_RESULT, ok
@@ -131,37 +131,14 @@ def rec_request(data, ctx: main.Dht_Context) -> Result[None | OutgoingMessage]:
                 "value": ctx.ht[key],
             })
 
-        tcp_sock = sk.socket(sk.AF_INET, sk.SOCK_STREAM)
-        tcp_sock.connect((addr, main.DHT_TCP_PORT))
-
-        sent_pos = 0
-        while sent_pos < len(message):
-            sent_bytes = tcp_sock.send(message[sent_pos:])
-            if sent_bytes == 0:
-                raise RuntimeError("broken socket")
-            sent_pos += sent_bytes
-
-        tcp_sock.close()
+        socket_handling.sock_tcp_clt_write(addr, main.DHT_TCP_PORT, message)
         return ok(None)
 
     if d["type"] == DHT_MT_SET:
         addr = d["issuer"]
         key = pos
 
-        tcp_sock = sk.socket(sk.AF_INET, sk.SOCK_STREAM)
-        tcp_sock.connect((addr, main.DHT_TCP_PORT))
-
-        chunks = []
-        with tcp_sock:
-            while True:
-                data = tcp_sock.recv(1024)
-                if not data:
-                    break
-                chunks.append(data)
-
-        tcp_sock.close()
-
-        msg_bytes = b"".join(chunks)
+        msg_bytes = socket_handling.sock_tcp_clt_read(addr, main.DHT_TCP_PORT)
 
         message = bson.loads(msg_bytes)
         if not "value" in message:

@@ -1,5 +1,4 @@
 import random
-import socket as sk
 import sys
 import math
 from dataclasses import dataclass
@@ -9,6 +8,8 @@ import select
 import os
 
 import messages
+import socket_handling
+import socket as sk
 from messages import *
 from utils import BITS_TEST
 
@@ -134,8 +135,7 @@ def dht_new(ks_dim: int)-> Dht:
 
     ht = dict()
 
-    sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
-    sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
+    sock = socket_handling.create_udp()
     
     read, write = os.pipe()
 
@@ -150,8 +150,7 @@ def dht_new(ks_dim: int)-> Dht:
     return Dht(thread_info, ctx, thread)
 
 def dht_join(known_peers: list[str], rng_seed = None) -> Dht:
-    sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
-    sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
+    sock = socket_handling.create_udp()
 
     # for joining, multiple things need to happen:
     # we send a request with a randomly generated position
@@ -197,9 +196,8 @@ def dht_join(known_peers: list[str], rng_seed = None) -> Dht:
         sock.sendto(message, (n.ip, DHT_UDP_PORT))
 
     # reset socket
-    sock.close()
-    sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
-    sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
+    socket_handling.sock_close(sock)
+    sock = socket_handling.create_udp()
 
     # then start thread
     read, write = os.pipe()
@@ -228,11 +226,12 @@ def dht_set(dht: Dht, key: str | int, value: str):
 
     if utils.contained_in_hyperrectangle(coord, (dht.ctx.ks_ul, dht.ctx.ks_lr)):
         dht.ctx.ht[key] = value
+        return
 
-    udp_sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
+    udp_sock = socket_handling.create_udp()
 
-    # 2. generate message for peer
-    message = messages.gen_set_request(dht.ctx.address, key)
+    # 2. generate the message for peer
+    udp_message = messages.gen_set_request(dht.ctx.address, key)
 
     res = utils.get_closest_neighbor(coord, dht.ctx)
     if res.is_faulty():
@@ -240,30 +239,21 @@ def dht_set(dht: Dht, key: str | int, value: str):
 
     neighbor = res.return_value
 
-    tcp_sock = sk.socket(sk.AF_INET, sk.SOCK_STREAM)
-    tcp_sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
-    tcp_sock.bind((DHT_IP, DHT_TCP_PORT))
-    tcp_sock.listen(1)
+    tcp_sock = socket_handling.sock_tcp_srv_create(DHT_IP, DHT_TCP_PORT)
 
-    udp_sock.sendto(message, (neighbor.ip, DHT_UDP_PORT))
+    udp_sock.sendto(udp_message, (neighbor.ip, DHT_UDP_PORT))
 
     conn, _ = tcp_sock.accept()
 
-    message = bson.dumps({
+    tcp_message = bson.dumps({
         "value": value,
     })
-    sent_pos = 0
-    while sent_pos < len(message):
-        sent_bytes = conn.send(message[sent_pos:])
-        if sent_bytes == 0:
-            raise RuntimeError("broken socket")
-        sent_pos += sent_bytes
-
-    tcp_sock.close()
+    socket_handling.sock_tcp_write(conn, tcp_message)
+    socket_handling.sock_close(tcp_sock)
 
 def dht_get(dht: Dht, key: int | str) -> str | None:
     # does this key belong to me?
-    # 1. derive position from key
+    # 1. derive position from the key
     res = utils.get_coordinates(key, BITS_TEST, dht.ctx.ks_dim)
     if res.is_faulty():
         return None
@@ -275,9 +265,9 @@ def dht_get(dht: Dht, key: int | str) -> str | None:
             return None
         return dht.ctx.ht[key]
 
-    udp_sock = sk.socket(sk.AF_INET, sk.SOCK_DGRAM)
+    udp_sock = socket_handling.create_udp()
 
-    # 2. generate message for peer
+    # 2. generate the message for peer
     message = messages.gen_get_request(dht.ctx.address, key)
 
     res = utils.get_closest_neighbor(coord, dht.ctx)
@@ -286,25 +276,13 @@ def dht_get(dht: Dht, key: int | str) -> str | None:
 
     neighbor = res.return_value
 
-    tcp_sock = sk.socket(sk.AF_INET, sk.SOCK_STREAM)
-    tcp_sock.setsockopt(sk.SOL_SOCKET, sk.SO_REUSEADDR, 1)
-    tcp_sock.bind((DHT_IP, DHT_TCP_PORT))
-    tcp_sock.listen(1)
+    tcp_sock = socket_handling.sock_tcp_srv_create(DHT_IP, DHT_TCP_PORT)
 
     udp_sock.sendto(message, (neighbor.ip, DHT_UDP_PORT))
 
     conn, _ = tcp_sock.accept()
-
-    chunks = []
-    with conn:
-        while True:
-            data = conn.recv(1024)
-            if not data:
-                break
-            chunks.append(data)
-
-    tcp_sock.close()
-    msg_bytes = b"".join(chunks)
+    msg_bytes = socket_handling.sock_tcp_read(conn)
+    socket_handling.sock_close(tcp_sock)
 
     message = bson.loads(msg_bytes)
     if not "result" in message:
@@ -347,7 +325,6 @@ def main():
         if sr is not None:
             key = sr.group("key")
             value = sr.group("value")
-
             dht_set(dht, key, value)
             continue
 
@@ -355,6 +332,7 @@ def main():
         if gr is not None:
             key = gr.group("key")
             value = dht_get(dht, key)
+
             print(value)
 
     print("\nShutting down...")
