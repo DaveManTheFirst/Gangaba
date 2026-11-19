@@ -6,7 +6,8 @@ from dataclasses import dataclass
 import socket_handling
 import utils
 import main
-from result import Result, ERR_BAD_REQUEST_TYPE, FAILURE, BAD_REQUEST_RESULT, ok
+from result import Result, ERR_BAD_REQUEST_TYPE, FAILURE, BAD_REQUEST_RESULT, ok, err
+
 
 @dataclass
 class OutgoingMessage:
@@ -19,6 +20,30 @@ DHT_MT_JOIN_RESPONSE = 2
 DHT_MT_NEW_NEIGHBOR = 3
 DHT_MT_SET = 4
 DHT_MT_GET = 5
+DHT_MT_SUB = 6
+DHT_MT_PUB_ROUTE = 7
+DHT_MT_PUB_ANNOUNCE = 8
+
+def get_sub_request(addr: str, topic: str):
+    return bson.dumps({
+        "type": DHT_MT_SUB,
+        "address": addr,
+        "position": topic
+    })
+
+def get_pub_announce_request(topic: str, addr: str):
+    return bson.dumps({
+        "type": DHT_MT_PUB_ANNOUNCE,
+        "address": addr,
+        "position": topic
+    })
+
+def get_pub_route_request(topic: str | int, addr: str):
+    return bson.dumps({
+        "type": DHT_MT_PUB_ROUTE,
+        "address": addr,
+        "position": topic
+    })
 
 def gen_join_request(position, addr) -> bytes:
     return bson.dumps({
@@ -94,6 +119,20 @@ def rec_request(data, ctx: main.Dht_Context) -> Result[None | OutgoingMessage]:
         # TODO: if we want some logging or error handling
         return BAD_REQUEST_RESULT
 
+    # this message is for us, even though it is not in our hyperrectangle
+    if d["type"] == DHT_MT_PUB_ANNOUNCE:
+        if not d.__contains__("address"):
+            return err(ERR_BAD_REQUEST_TYPE)
+
+        addr = d["address"]
+        msg_bytes = socket_handling.sock_tcp_clt_read(addr, main.DHT_TCP_PORT)
+
+        for sub in ctx.subscribed:
+            if sub.topic == pos:
+                sub.callback(pos, bson.loads(msg_bytes))
+
+        return ok(None)
+
     # Is this message for someone else?
     if not utils.contained_in_hyperrectangle(coord.return_value, (ctx.ks_ul, ctx.ks_lr)):
         # calculate address of next peer
@@ -147,7 +186,35 @@ def rec_request(data, ctx: main.Dht_Context) -> Result[None | OutgoingMessage]:
         ctx.ht[key] = message["value"]
         return ok(None)
 
-    return Result(success=False, return_value=None, error_msg=ERR_BAD_REQUEST_TYPE)
+    if d["type"] == DHT_MT_SUB:
+        if not d.__contains__("address"):
+            return err(ERR_BAD_REQUEST_TYPE)
+
+        con = False
+        for sub in ctx.subscribers:
+            if sub.topic == pos:
+                sub.active = True
+                sub.addr = d["address"]
+                con = True
+
+        if not con:
+            sub = main.Dht_Subscriber(pos, d["address"], True)
+            ctx.subscribers.append(sub)
+
+        return ok(None)
+
+    if d["type"] == DHT_MT_PUB_ROUTE:
+        if not d.__contains__("address"):
+            return err(ERR_BAD_REQUEST_TYPE)
+
+        addr = d["address"]
+        msg_bytes = socket_handling.sock_tcp_clt_read(addr, main.DHT_TCP_PORT)
+
+        main.dht_pub(ctx, pos, bson.loads(msg_bytes), True)
+
+        return ok(None)
+
+    return err(ERR_BAD_REQUEST_TYPE)
 
 def handle_join_request(position, addr, ctx: main.Dht_Context) -> Result[bytes]:
     print("Handling join request")

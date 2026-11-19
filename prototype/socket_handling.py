@@ -29,7 +29,7 @@ def sock_tcp_clt_read(ip: str, port: int) -> bytes:
     tcp_sock = _create_tcp()
     tcp_sock.connect((ip, port))
 
-    data = sock_tcp_read(ip, port, tcp_sock)
+    data = sock_tcp_read(tcp_sock)
 
     tcp_sock.close()
 
@@ -79,5 +79,6 @@ def sock_tcp_write(sock: sk.socket, data: bytes) -> None:
         sent_pos += sent_bytes
 
 
-def sock_close(sock: sk.socket) -> None:
-    sock.close()
+def sock_close(*sock: sk.socket) -> None:
+    for s in sock:
+        s.close()

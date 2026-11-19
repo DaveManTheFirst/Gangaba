@@ -1,6 +1,7 @@
 import random
 import sys
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 import threading
 import signal
@@ -30,6 +31,17 @@ class Dht_ThreadInfo:
     sock: sk.socket
     stop_read_fd: int
     stop_write_fd: int
+
+@dataclass
+class Dht_Subscription:
+    topic: str
+    callback: Callable[str, str]
+
+@dataclass
+class Dht_Subscriber:
+    topic: str
+    addr: str
+    active: bool
 
 @dataclass
 class Dht_Neighbor:
@@ -62,13 +74,17 @@ class Dht_Context:
             # lowerright coordinates of the keyspace
             ks_lr: np.ndarray,
             ht: dict[int | str, str],
-            # TODO: create proper struct for neighbor (coordinates, IP)
-            neighbors: list[Dht_Neighbor] = []):
+            neighbors: list[Dht_Neighbor] = [],
+            subscribers: list[Dht_Subscriber] = [],
+            subscribed: list[Dht_Subscription] = [],
+    ):
         self.ks_dim = ks_dim
         self.ks_ul = ks_ul
         self.ks_lr = ks_lr
         self.ht = ht
         self.neighbors = neighbors
+        self.subscribers = subscribers
+        self.subscribed = subscribed
         self.address = DHT_IP
 
 class Dht:
@@ -127,7 +143,7 @@ def dht_thread(ti: Dht_ThreadInfo, ctx: Dht_Context):
 # Initializes a new Dht
 def dht_new(ks_dim: int)-> Dht:
     assert(math.log(ks_dim, 2).is_integer()), "ks_dim SHOULD be a power of 2 for proper keyspace initialization."
-    assert(ks_dim > 1 and ks_dim <= DHT_KEY_DIM), f"ks_dim MUST be 2, 4, 8 or 16."
+    assert(1 < ks_dim <= DHT_KEY_DIM), f"ks_dim MUST be 2, 4, 8 or 16."
 
     # TODO: Find a way that ks_lr is not converted into np.float64 as we loose precision in address
     ks_ul = np.zeros(ks_dim)
@@ -215,25 +231,28 @@ def dht_leave(dht: Dht):
     os.close(dht.thread_info.stop_write_fd)
     dht.thread.join()
 
-def dht_set(dht: Dht, key: str | int, value: str):
+def dht_set(ctx: Dht_Context, key: str | int, value: str, pub: bool = False):
     # does this key belong to me?
     # 1. derive position from key
-    res = utils.get_coordinates(key, BITS_TEST, dht.ctx.ks_dim)
+    res = utils.get_coordinates(key, BITS_TEST, ctx.ks_dim)
     if res.is_faulty():
         return
 
     coord = res.return_value
 
-    if utils.contained_in_hyperrectangle(coord, (dht.ctx.ks_ul, dht.ctx.ks_lr)):
-        dht.ctx.ht[key] = value
+    if utils.contained_in_hyperrectangle(coord, (ctx.ks_ul, ctx.ks_lr)):
+        ctx.ht[key] = value
         return
 
     udp_sock = socket_handling.create_udp()
 
     # 2. generate the message for peer
-    udp_message = messages.gen_set_request(dht.ctx.address, key)
+    udp_message = messages.gen_set_request(ctx.address, key)
+    if pub:
+        udp_message = messages.get_pub_route_request(key, DHT_IP)
 
-    res = utils.get_closest_neighbor(coord, dht.ctx)
+
+    res = utils.get_closest_neighbor(coord, ctx)
     if res.is_faulty():
         return
 
@@ -249,7 +268,7 @@ def dht_set(dht: Dht, key: str | int, value: str):
         "value": value,
     })
     socket_handling.sock_tcp_write(conn, tcp_message)
-    socket_handling.sock_close(tcp_sock)
+    socket_handling.sock_close(tcp_sock, udp_sock)
 
 def dht_get(dht: Dht, key: int | str) -> str | None:
     # does this key belong to me?
@@ -282,7 +301,7 @@ def dht_get(dht: Dht, key: int | str) -> str | None:
 
     conn, _ = tcp_sock.accept()
     msg_bytes = socket_handling.sock_tcp_read(conn)
-    socket_handling.sock_close(tcp_sock)
+    socket_handling.sock_close(tcp_sock, udp_sock)
 
     message = bson.loads(msg_bytes)
     if not "result" in message:
@@ -294,6 +313,70 @@ def dht_get(dht: Dht, key: int | str) -> str | None:
         print("Malformed get_response (missing value)")
         return None
     return message["value"]
+
+def dht_sub(ctx: Dht_Context, topic: str, callback: Callable[str, str]):
+    sub = Dht_Subscription(topic, callback)
+    ctx.subscribed.append(sub)
+
+    # send message to address
+    res = utils.get_coordinates(topic, BITS_TEST, ctx.ks_dim)
+    if res.is_faulty():
+        return None
+
+    coord = res.return_value
+
+    if utils.contained_in_hyperrectangle(coord, (ctx.ks_ul, ctx.ks_lr)):
+        ctx.subscribers.append(Dht_Subscriber(topic, DHT_IP, True))
+        return None
+
+    udp_sock = socket_handling.create_udp()
+    message = messages.get_sub_request(DHT_IP, topic)
+    res = utils.get_closest_neighbor(coord, ctx)
+    if res.is_faulty():
+        return None
+
+    neighbor = res.return_value
+    udp_sock.sendto(message, (neighbor.ip, DHT_UDP_PORT))
+
+    socket_handling.sock_close(udp_sock)
+
+    return None
+
+def dht_pub(ctx: Dht_Context, topic: str, msg: str, from_recv: bool = False):
+    # TODO: split subscribers list upon join, so we know, when the topic is not contained
+    # right now, if someone is subscribed @us, we can be sure, that we are responsible for that address
+    for sub in ctx.subscribers:
+        if sub.topic == topic:
+            if sub.addr == DHT_IP:
+                # handle it myself
+                for subs in ctx.subscribed:
+                    if subs.topic == topic:
+                        subs.callback(topic, msg)
+                return
+            udp_sock = socket_handling.create_udp()
+            message = messages.get_pub_announce_request(topic, DHT_IP)
+            udp_sock.sendto(message, (sub.addr, DHT_UDP_PORT))
+            tcp_sock = socket_handling.sock_tcp_srv_create(DHT_IP, DHT_TCP_PORT)
+            conn, _ = tcp_sock.accept()
+            tcp_message = bson.dumps({
+                "value": msg,
+            })
+            socket_handling.sock_tcp_write(conn, tcp_message)
+            socket_handling.sock_close(tcp_sock, udp_sock)
+            return
+
+    # look only if this message is in our subs table
+    if from_recv:
+        return
+    # not contained, send this message to someone else
+    dht_set(ctx, topic, msg, pub = True)
+
+def funny_func(topic: str, msg: str):
+    # god i hate this fucking shit ass language
+    print("funny_func called with topic:", topic, "and msg:", msg["value"])
+    r = random.randint(0, 2 ** 6)
+    print(f"Random Number for the shits and giggles: {r % 17}")
+
 
 def main():
     global DHT_IP
@@ -311,6 +394,8 @@ def main():
 
     import re
     set_reg = re.compile(r"\[(?P<key>\w+)\]\s+=\s+(?P<value>\w+)")
+    pub_reg = re.compile(r"\[(?P<key>\w+)\]\s+\?\s+(?P<value>\w+)")
+    sub_reg = re.compile(r"\[(?P<key>\w+)\]\s+subscribe")
     get_reg = re.compile(r"\[(?P<key>\w+)\]")
 
     while True:
@@ -325,7 +410,20 @@ def main():
         if sr is not None:
             key = sr.group("key")
             value = sr.group("value")
-            dht_set(dht, key, value)
+            dht_set(dht.ctx, key, value)
+            continue
+
+        pr = pub_reg.fullmatch(i)
+        if pr is not None:
+            key = pr.group("key")
+            value = pr.group("value")
+            dht_pub(dht.ctx, key, value)
+            continue
+
+        sur = sub_reg.fullmatch(i)
+        if sur is not None:
+            key = sur.group("key")
+            dht_sub(dht.ctx, key, funny_func)
             continue
 
         gr = get_reg.fullmatch(i)
@@ -334,6 +432,8 @@ def main():
             value = dht_get(dht, key)
 
             print(value)
+
+
 
     print("\nShutting down...")
     dht_leave(dht)

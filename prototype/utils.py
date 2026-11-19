@@ -7,13 +7,14 @@ import numpy as np
 import main
 from result import Result, ok, err, ERR_SEED_UNEXPECTED_TYPE, FAILURE
 
-BITS_TEST = 8
+BITS_TEST = 16
+BYTES_TEST = int(BITS_TEST / 8)
 
 def gen_hash(seed: int | str, hl: int) -> Result[bytes]:
     m = hashlib.sha512()
 
     if type(seed) == int:
-        m.update(seed.to_bytes())
+        m.update(seed.to_bytes(BYTES_TEST))
     elif type(seed) == str:
         m.update(seed.encode('utf-8'))
     else:
@@ -21,8 +22,8 @@ def gen_hash(seed: int | str, hl: int) -> Result[bytes]:
 
     assert hl % 8 == 0, "hl needs to be a multiple of 8"
     hl_bytes = int(hl / 8)
-
-    return ok(m.digest()[:hl_bytes])
+    d = m.digest()[:hl_bytes]
+    return ok(d)
 
 def get_coordinates(seed: int | str, hl, kd) -> Result[np.ndarray]:
     """
@@ -45,7 +46,7 @@ def get_coordinates(seed: int | str, hl, kd) -> Result[np.ndarray]:
 
     # wow, this IDE is crazy it suggested this method to me, without me having typed anything expect "for"
     for i in range(kd):
-        cord[i] = int.from_bytes(pos[i*size:(i+1)*size], byteorder='big')
+        cord[i] = int.from_bytes(pos[i*size:(i+1)*size])
 
     return ok(cord)
 
