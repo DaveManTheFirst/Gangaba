@@ -14,19 +14,19 @@ class OutgoingMessage:
     data: bytes
 
 # Message Types
-DHT_MT_JOIN_REQUEST = 1
-DHT_MT_JOIN_RESPONSE = 2
-DHT_MT_NEW_NEIGHBOR = 3
+CAN_JOIN_REQUEST = 1
+CAN_JOIN_RESPONSE = 2
+CAN_NEW_NEIGHBOR = 3
 def gen_join_request(position, addr) -> bytes:
     return bson.dumps({
-        "type": DHT_MT_JOIN_REQUEST,
+        "type": CAN_JOIN_REQUEST,
         "can_addr": position,
         "from": addr
     })
 
 def gen_new_neighbor_notification(me: can.CAN_Neighbor, giver: can.CAN_Neighbor) -> bytes:
     return bson.dumps({
-        "type": DHT_MT_NEW_NEIGHBOR,
+        "type": CAN_NEW_NEIGHBOR,
         "update": [
             giver.to_dict(),
             me.to_dict()
@@ -40,7 +40,7 @@ def rec_join_response(data, ext: list[can.CAN_Extension]) -> Result[tuple[can.CA
         # TODO: if we want some logging or error handling
         return BAD_REQUEST_RESULT
 
-    if d["type"] == DHT_MT_JOIN_RESPONSE:
+    if d["type"] == CAN_JOIN_RESPONSE:
         if not d.__contains__("cords"):
             return BAD_REQUEST_RESULT
         if not d.__contains__("neighbors"):
@@ -59,7 +59,7 @@ def rec_request(data, ctx: can.CAN_Context) -> Result[None | OutgoingMessage]:
         # TODO: if we want some logging or error handling
         return BAD_REQUEST_RESULT
 
-    if d["type"] == DHT_MT_NEW_NEIGHBOR:
+    if d["type"] == CAN_NEW_NEIGHBOR:
         update: list[can.CAN_Neighbor] = [can.CAN_Neighbor.from_dict(n) for n in d["update"]]
         handle_new_neighbor(ctx, update)
         return ok()
@@ -87,7 +87,7 @@ def rec_request(data, ctx: can.CAN_Context) -> Result[None | OutgoingMessage]:
 
         return ok(OutgoingMessage(neighbor.ip, data))
 
-    if d["type"] == DHT_MT_JOIN_REQUEST:
+    if d["type"] == CAN_JOIN_REQUEST:
         if not d.__contains__("from"):
             return BAD_REQUEST_RESULT
         r = handle_join_request(d["can_addr"], d["from"], ctx)
@@ -144,7 +144,7 @@ def handle_join_request(position, addr, ctx: can.CAN_Context) -> Result[bytes]:
 
     # return a response
     resp = bson.dumps({
-        "type": DHT_MT_JOIN_RESPONSE,
+        "type": CAN_JOIN_RESPONSE,
         "cords": [a.tolist() for a in ret_half],
         "neighbors": [n.to_dict() for n in ctx.neighbors],
         "giver": can.CAN_Neighbor(own_half, ctx.address).to_dict(),

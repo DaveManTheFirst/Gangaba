@@ -102,7 +102,7 @@ class CAN_Context:
         self.address = CAN_IP
         self.extensions: list[CAN_Extension] = extensions
 
-class CAN:
+class CAN_Node:
     def __init__(
             self,
             thread_info: CAN_ThreadInfo,
@@ -157,7 +157,7 @@ def can_thread(ti: CAN_ThreadInfo, ctx: CAN_Context):
     sock.close()
 
 # Initializes a new CAN
-def can_new(ks_dim: int, ext: list[CAN_Extension])-> CAN:
+def can_new(ks_dim: int, ext: list[CAN_Extension])-> CAN_Node:
     assert(math.log(ks_dim, 2).is_integer()), "ks_dim SHOULD be a power of 2 for proper keyspace initialization."
     assert(1 < ks_dim <= CAN_KEY_DIM), f"ks_dim MUST be 2, 4, 8 or 16."
 
@@ -175,9 +175,9 @@ def can_new(ks_dim: int, ext: list[CAN_Extension])-> CAN:
     thread = threading.Thread(target=can_thread, args=(thread_info, ctx,))
     thread.start()
 
-    return CAN(thread_info, ctx, thread)
+    return CAN_Node(thread_info, ctx, thread)
 
-def can_join(known_peers: list[str], ext: list[CAN_Extension], rng_seed = None) -> CAN:
+def can_join(known_peers: list[str], ext: list[CAN_Extension], rng_seed = None) -> CAN_Node:
     sock = socket_handling.create_udp()
 
     # for joining, multiple things need to happen:
@@ -233,15 +233,15 @@ def can_join(known_peers: list[str], ext: list[CAN_Extension], rng_seed = None) 
     thread = threading.Thread(target=can_thread, args=(thread_info, ctx,))
     thread.start()
 
-    return CAN(thread_info, ctx, thread)
+    return CAN_Node(thread_info, ctx, thread)
 
-def can_leave(can: CAN):
+def can_leave(can: CAN_Node):
     # TODO: this is only for closing the socket correctly, CAN stuff is not handled at all!!
     # signal thread via pipe that it should finish
     os.close(can.thread_info.stop_write_fd)
     can.thread.join()
 
-def can_route(can: CAN, type_: int, can_addr: int | str, payload: str = ""):
+def can_route(can: CAN_Node, type_: int, can_addr: int | str, payload: str = ""):
     msg = bson.dumps({
         "type": type_,
         "from": can.ctx.address,

@@ -6,11 +6,11 @@ from typing import Callable
 
 import socket_handling, bson
 
-from can import CAN, can_route, CAN_TCP_PORT, CAN_Extension, CAN_Message
+from can import CAN_Node, can_route, CAN_TCP_PORT, CAN_Extension, CAN_Message
 from can import CAN_ThreadInfo, CAN_EXT_HANDLED, CAN_EXT_UNKNOWN
 from result import FAILURE
 
-from result import ok, err, Result
+from result import ok, Result
 
 PUB_SUB_TCP_PORT = CAN_TCP_PORT + 1
 
@@ -33,7 +33,7 @@ class CAN_Subscriber:
 
 class CAN_PubSub:
     def __init__(self):
-        self.can: CAN | None = None
+        self.can: CAN_Node | None = None
         self.thread: Thread | None = None
         self.thread_info: CAN_ThreadInfo | None = None
         self.subscribers: list[CAN_Subscriber] = []
@@ -155,7 +155,7 @@ def can_pubsub_subscribe(pub_sub: CAN_PubSub, topic: str, callback: Callable[[st
     pub_sub.subscribed.append(sub)
 
     udp_sock = socket_handling.create_udp()
-    can_route(pub_sub.can, CAN_PUB, topic)
+    can_route(pub_sub.can, CAN_SUB, topic)
     socket_handling.sock_close(udp_sock)
 
     # Thread already running

@@ -4,7 +4,7 @@ import random
 import math
 import numpy as np
 
-import main
+import can
 from result import Result, ok, err, ERR_SEED_UNEXPECTED_TYPE, FAILURE
 
 BITS_TEST = 16
@@ -135,8 +135,8 @@ def border_hyperrectangle(h1: tuple[np.ndarray, np.ndarray], h2: tuple[np.ndarra
 
     return True
 
-def get_closest_neighbor(coord: np.ndarray, ctx: main.Dht_Context) -> Result[main.Dht_Neighbor]:
-    closest: main.Dht_Neighbor | None = None
+def get_closest_neighbor(coord: np.ndarray, ctx: can.CAN_Context) -> Result[can.CAN_Neighbor]:
+    closest: can.CAN_Neighbor | None = None
     closest_d = math.inf
 
     for neighbor in ctx.neighbors:

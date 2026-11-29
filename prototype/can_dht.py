@@ -1,6 +1,6 @@
 import socket_handling, bson
 
-from can import CAN, can_route, CAN_TCP_PORT, CAN_Extension, CAN_Message, CAN_EXT_HANDLED, CAN_EXT_UNKNOWN
+from can import CAN_Node, can_route, CAN_TCP_PORT, CAN_Extension, CAN_Message, CAN_EXT_HANDLED, CAN_EXT_UNKNOWN
 
 from result import ok, err, Result
 
@@ -10,7 +10,7 @@ DHT_POP = 12
 
 class CAN_Dht:
     def __init__(self):
-        self.can: CAN | None
+        self.can: CAN_Node | None
         self.ht : dict[str | int, str] = dict()
         self.can_extension = CAN_Extension(
             "dht",
