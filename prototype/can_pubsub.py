@@ -1,0 +1,168 @@
+import os
+import select
+from dataclasses import dataclass
+from threading import Thread
+from typing import Callable
+
+import socket_handling, bson
+
+from can import CAN, can_route, CAN_TCP_PORT, CAN_Extension, CAN_Message
+from can import CAN_ThreadInfo, CAN_EXT_HANDLED, CAN_EXT_UNKNOWN
+from result import FAILURE
+
+from result import ok, err, Result
+
+PUB_SUB_TCP_PORT = CAN_TCP_PORT + 1
+
+CAN_PUB = 20
+CAN_SUB = 21
+
+
+@dataclass
+class CAN_Subscription:
+    topic: str
+    callback: Callable[[str, str], None]
+
+
+@dataclass
+class CAN_Subscriber:
+    topic: str
+    addr: str
+    active: bool
+
+
+class CAN_PubSub:
+    def __init__(self):
+        self.can: CAN | None = None
+        self.thread: Thread | None = None
+        self.thread_info: CAN_ThreadInfo | None = None
+        self.subscribers: list[CAN_Subscriber] = []
+        self.subscribed: list[CAN_Subscription] = []
+        self.can_extension = CAN_Extension(
+            "pub_sub",
+            self,
+            on_recv_fn=on_recv,
+            on_join_fn=on_join,
+            on_new_neighbor_fn=on_new_neighbor,
+            on_leave_fn=on_leave
+        )
+
+def on_recv(pub_sub: CAN_PubSub, msg: CAN_Message) -> Result[int]:
+    if type(msg.can_addr) == int:
+        return FAILURE
+
+    assert type(msg.can_addr) is str
+
+    if msg.type == CAN_SUB:
+        con = False
+        for sub in pub_sub.subscribers:
+            if sub.topic == msg.can_addr:
+                sub.active = True
+                sub.addr = msg.from_
+                con = True
+
+        if not con:
+            sub = CAN_Subscriber(msg.can_addr, msg.from_, True)
+            pub_sub.subscribers.append(sub)
+
+        return ok(CAN_EXT_HANDLED)
+
+    if msg.type == CAN_PUB:
+        msg_bytes = socket_handling.sock_tcp_clt_read(msg.from_, CAN_TCP_PORT)
+
+        for sub in pub_sub.subscribers:
+            # TODO: handle inactive case
+            if sub.topic == msg.can_addr and sub.active:
+                socket_handling.sock_tcp_clt_write(sub.addr, PUB_SUB_TCP_PORT, msg_bytes)
+
+        return ok(CAN_EXT_HANDLED)
+
+    return ok(CAN_EXT_UNKNOWN)
+
+
+def on_join(pub_sub: CAN_PubSub):
+    pass
+
+
+def on_new_neighbor(pub_sub: CAN_PubSub):
+    pass
+
+
+def on_leave(pub_sub: CAN_PubSub):
+    if pub_sub.thread is not None:
+        os.close(pub_sub.thread_info.stop_write_fd)
+        pub_sub.thread.join()
+
+def can_pubsub_publish(pub_sub: CAN_PubSub, topic: str, payload: str):
+    assert pub_sub.can is not None, "can_pubsub_publish: can is None"
+
+    tcp_sock = socket_handling.sock_tcp_srv_create(pub_sub.can.ctx.address, CAN_TCP_PORT)
+    can_route(pub_sub.can, CAN_PUB, topic)
+
+    conn, _ = tcp_sock.accept()
+    tcp_message = bson.dumps({
+        "topic": topic,
+        "payload": payload,
+    })
+
+    socket_handling.sock_tcp_write(conn, tcp_message)
+    socket_handling.sock_close(tcp_sock)
+
+
+def can_pubsub_thread(pub_sub: CAN_PubSub):
+    sock = socket_handling.sock_tcp_srv_create(pub_sub.can.ctx.address, PUB_SUB_TCP_PORT)
+
+    po = select.poll()
+    po.register(sock, select.POLLIN)
+    po.register(pub_sub.thread_info.stop_read_fd, select.POLLIN)
+
+    while True:
+        fdev = po.poll()
+
+        if not fdev:
+            continue
+
+        # message through pipe received
+        if any(fd == pub_sub.thread_info.stop_read_fd for fd, _ in fdev):
+            break
+        # poll returned empty list
+        if any(fd == sock.fileno() for fd, _ in fdev):
+            conn, _ = sock.accept()
+
+            with conn:
+                msg_bytes = socket_handling.sock_tcp_read(conn)
+                data = bson.loads(msg_bytes)
+
+                topic = data["topic"]
+                payload = data["payload"]
+
+                for sub in pub_sub.subscribed:
+                    if sub.topic == topic:
+                        sub.callback(topic, payload)
+                        break
+
+    socket_handling.sock_close(sock)
+
+def can_pubsub_subscribe(pub_sub: CAN_PubSub, topic: str, callback: Callable[[str, str], None]):
+    assert pub_sub.can is not None, "can_pubsub_subscribe: can is None"
+
+    for sub in pub_sub.subscribed:
+        if sub.topic == topic:
+            pub_sub.subscribed.remove(sub)
+            break
+
+    sub = CAN_Subscription(topic, callback)
+    pub_sub.subscribed.append(sub)
+
+    udp_sock = socket_handling.create_udp()
+    can_route(pub_sub.can, CAN_PUB, topic)
+    socket_handling.sock_close(udp_sock)
+
+    # Thread already running
+    if pub_sub.thread is not None:
+        return
+
+    read, write = os.pipe()
+    pub_sub.thread_info = CAN_ThreadInfo(read, write)
+    pub_sub.thread = Thread(args=(pub_sub,))
+    pub_sub.thread.start()

@@ -3,9 +3,8 @@ import numpy as np
 
 from dataclasses import dataclass
 
-import socket_handling
 import utils
-import main
+import can
 from result import Result, ERR_BAD_REQUEST_TYPE, FAILURE, BAD_REQUEST_RESULT, ok, err
 
 
@@ -18,41 +17,14 @@ class OutgoingMessage:
 DHT_MT_JOIN_REQUEST = 1
 DHT_MT_JOIN_RESPONSE = 2
 DHT_MT_NEW_NEIGHBOR = 3
-DHT_MT_SET = 4
-DHT_MT_GET = 5
-DHT_MT_SUB = 6
-DHT_MT_PUB_ROUTE = 7
-DHT_MT_PUB_ANNOUNCE = 8
-
-def get_sub_request(addr: str, topic: str):
-    return bson.dumps({
-        "type": DHT_MT_SUB,
-        "address": addr,
-        "position": topic
-    })
-
-def get_pub_announce_request(topic: str, addr: str):
-    return bson.dumps({
-        "type": DHT_MT_PUB_ANNOUNCE,
-        "address": addr,
-        "position": topic
-    })
-
-def get_pub_route_request(topic: str | int, addr: str):
-    return bson.dumps({
-        "type": DHT_MT_PUB_ROUTE,
-        "address": addr,
-        "position": topic
-    })
-
 def gen_join_request(position, addr) -> bytes:
     return bson.dumps({
         "type": DHT_MT_JOIN_REQUEST,
-        "position": position,
-        "address": addr
+        "can_addr": position,
+        "from": addr
     })
 
-def gen_new_neighbor_notification(me: main.Dht_Neighbor, giver: main.Dht_Neighbor) -> bytes:
+def gen_new_neighbor_notification(me: can.CAN_Neighbor, giver: can.CAN_Neighbor) -> bytes:
     return bson.dumps({
         "type": DHT_MT_NEW_NEIGHBOR,
         "update": [
@@ -61,21 +33,7 @@ def gen_new_neighbor_notification(me: main.Dht_Neighbor, giver: main.Dht_Neighbo
         ]
     })
 
-def gen_get_request(my_address: str, key: int | str):
-    return bson.dumps({
-        "type": DHT_MT_GET,
-        "issuer": my_address,
-        "position": key
-    })
-
-def gen_set_request(my_address: str, key: int | str):
-    return bson.dumps({
-        "type": DHT_MT_SET,
-        "issuer": my_address,
-        "position": key
-    })
-
-def rec_join_response(data) -> Result[tuple[main.Dht_Context, list[main.Dht_Neighbor]]]:
+def rec_join_response(data, ext: list[can.CAN_Extension]) -> Result[tuple[can.CAN_Context, list[can.CAN_Neighbor]]]:
     d = bson.loads(data)
 
     if not d.__contains__("type"):
@@ -87,16 +45,14 @@ def rec_join_response(data) -> Result[tuple[main.Dht_Context, list[main.Dht_Neig
             return BAD_REQUEST_RESULT
         if not d.__contains__("neighbors"):
             return BAD_REQUEST_RESULT
-        if not d.__contains__("data"):
-            return BAD_REQUEST_RESULT
         if not d.__contains__("giver"):
             return BAD_REQUEST_RESULT
 
-        return handle_join_response(d)
+        return handle_join_response(d, ext)
 
     return Result(success=False, return_value=None, error_msg=ERR_BAD_REQUEST_TYPE)
 
-def rec_request(data, ctx: main.Dht_Context) -> Result[None | OutgoingMessage]:
+def rec_request(data, ctx: can.CAN_Context) -> Result[None | OutgoingMessage]:
     d = bson.loads(data)
 
     if not d.__contains__("type"):
@@ -104,34 +60,20 @@ def rec_request(data, ctx: main.Dht_Context) -> Result[None | OutgoingMessage]:
         return BAD_REQUEST_RESULT
 
     if d["type"] == DHT_MT_NEW_NEIGHBOR:
-        update: list[main.Dht_Neighbor] = [ main.Dht_Neighbor.from_dict(n) for n in d["update"] ]
+        update: list[can.CAN_Neighbor] = [can.CAN_Neighbor.from_dict(n) for n in d["update"]]
         handle_new_neighbor(ctx, update)
-        return ok(None)
+        return ok()
 
-    if not d.__contains__("position"):
+    if not d.__contains__("can_addr"):
         # TODO: if we want some logging or error handling
         return BAD_REQUEST_RESULT
 
-    pos = d["position"]
-    coord = utils.get_coordinates(pos, main.DHT_KEY_BITS, ctx.ks_dim)
+    pos = d["can_addr"]
+    coord = utils.get_coordinates(pos, can.CAN_KEY_BITS, ctx.ks_dim)
 
     if coord.is_faulty():
         # TODO: if we want some logging or error handling
         return BAD_REQUEST_RESULT
-
-    # this message is for us, even though it is not in our hyperrectangle
-    if d["type"] == DHT_MT_PUB_ANNOUNCE:
-        if not d.__contains__("address"):
-            return err(ERR_BAD_REQUEST_TYPE)
-
-        addr = d["address"]
-        msg_bytes = socket_handling.sock_tcp_clt_read(addr, main.DHT_TCP_PORT)
-
-        for sub in ctx.subscribed:
-            if sub.topic == pos:
-                sub.callback(pos, bson.loads(msg_bytes))
-
-        return ok(None)
 
     # Is this message for someone else?
     if not utils.contained_in_hyperrectangle(coord.return_value, (ctx.ks_ul, ctx.ks_lr)):
@@ -146,79 +88,32 @@ def rec_request(data, ctx: main.Dht_Context) -> Result[None | OutgoingMessage]:
         return ok(OutgoingMessage(neighbor.ip, data))
 
     if d["type"] == DHT_MT_JOIN_REQUEST:
-        if not d.__contains__("address"):
+        if not d.__contains__("from"):
             return BAD_REQUEST_RESULT
-        r = handle_join_request(d["position"], d["address"], ctx)
+        r = handle_join_request(d["can_addr"], d["from"], ctx)
         if r.is_faulty():
             return FAILURE
-        return ok(OutgoingMessage(d["address"], r.return_value))
+        return ok(OutgoingMessage(d["from"], r.return_value))
 
-    if d["type"] == DHT_MT_GET:
-        if not d.__contains__("issuer"):
-            return BAD_REQUEST_RESULT
+    can_msg = can.CAN_Message(
+        type=d["type"],
+        from_=d["from"],
+        can_addr=d["can_addr"],
+        payload=d["payload"],
+    )
 
-        addr = d["issuer"]
-        key = pos
-
-        message = bson.dumps({
-            "result": "failure"
-        })
-
-        if key in ctx.ht:
-            message = bson.dumps({
-                "result": "success",
-                "value": ctx.ht[key],
-            })
-
-        socket_handling.sock_tcp_clt_write(addr, main.DHT_TCP_PORT, message)
-        return ok(None)
-
-    if d["type"] == DHT_MT_SET:
-        addr = d["issuer"]
-        key = pos
-
-        msg_bytes = socket_handling.sock_tcp_clt_read(addr, main.DHT_TCP_PORT)
-
-        message = bson.loads(msg_bytes)
-        if not "value" in message:
-            return FAILURE
-
-        ctx.ht[key] = message["value"]
-        return ok(None)
-
-    if d["type"] == DHT_MT_SUB:
-        if not d.__contains__("address"):
-            return err(ERR_BAD_REQUEST_TYPE)
-
-        con = False
-        for sub in ctx.subscribers:
-            if sub.topic == pos:
-                sub.active = True
-                sub.addr = d["address"]
-                con = True
-
-        if not con:
-            sub = main.Dht_Subscriber(pos, d["address"], True)
-            ctx.subscribers.append(sub)
-
-        return ok(None)
-
-    if d["type"] == DHT_MT_PUB_ROUTE:
-        if not d.__contains__("address"):
-            return err(ERR_BAD_REQUEST_TYPE)
-
-        addr = d["address"]
-        msg_bytes = socket_handling.sock_tcp_clt_read(addr, main.DHT_TCP_PORT)
-
-        main.dht_pub(ctx, pos, bson.loads(msg_bytes), True)
-
-        return ok(None)
+    for ext in ctx.extensions:
+        ret: Result[int] = ext.on_recv(can_msg)
+        if ret.is_faulty():
+            return ret
+        if ret.return_value == can.CAN_EXT_HANDLED:
+            return ok()
 
     return err(ERR_BAD_REQUEST_TYPE)
 
-def handle_join_request(position, addr, ctx: main.Dht_Context) -> Result[bytes]:
+def handle_join_request(position, addr, ctx: can.CAN_Context) -> Result[bytes]:
     print("Handling join request")
-    ret = utils.get_coordinates(position, main.DHT_KEY_BITS, ctx.ks_dim)
+    ret = utils.get_coordinates(position, can.CAN_KEY_BITS, ctx.ks_dim)
 
     if ret.is_faulty():
         return FAILURE
@@ -243,9 +138,6 @@ def handle_join_request(position, addr, ctx: main.Dht_Context) -> Result[bytes]:
         own_half = h2
         ret_half = h1
 
-    # TODO: gather our own data
-    s_ht = dict()
-
     # update our own coordinates
     ctx.ks_ul = own_half[0]
     ctx.ks_lr = own_half[1]
@@ -255,12 +147,11 @@ def handle_join_request(position, addr, ctx: main.Dht_Context) -> Result[bytes]:
         "type": DHT_MT_JOIN_RESPONSE,
         "cords": [a.tolist() for a in ret_half],
         "neighbors": [n.to_dict() for n in ctx.neighbors],
-        "data": s_ht,
-        "giver": main.Dht_Neighbor(own_half, ctx.address).to_dict(),
+        "giver": can.CAN_Neighbor(own_half, ctx.address).to_dict(),
     })
 
     # now adjust our own neighbors
-    new_neighbors = [main.Dht_Neighbor(ret_half, addr)]
+    new_neighbors = [can.CAN_Neighbor(ret_half, addr)]
     for n in ctx.neighbors:
         if utils.border_hyperrectangle(own_half, n.coords):
             new_neighbors.append(n)
@@ -271,7 +162,7 @@ def handle_join_request(position, addr, ctx: main.Dht_Context) -> Result[bytes]:
     print("Sent coords: {}, {}".format(ret_half[0], ret_half[1]))
     return Result(success=True, return_value=resp, error_msg=None)
 
-def handle_new_neighbor(ctx: main.Dht_Context, update: list[main.Dht_Neighbor]):
+def handle_new_neighbor(ctx: can.CAN_Context, update: list[can.CAN_Neighbor]):
     ips = [u.ip for u in update]
 
     ctx.neighbors = [n for n in ctx.neighbors if n.ip not in ips]
@@ -279,18 +170,22 @@ def handle_new_neighbor(ctx: main.Dht_Context, update: list[main.Dht_Neighbor]):
         if utils.border_hyperrectangle((ctx.ks_ul, ctx.ks_lr), u.coords):
             ctx.neighbors.append(u)
 
-def handle_join_response(d) -> Result[tuple[main.Dht_Context, list[main.Dht_Neighbor]]]:
+    # TODO: new_neighbor event on extensions
+
+def handle_join_response(d, ext: list[can.CAN_Extension]) -> Result[tuple[can.CAN_Context, list[can.CAN_Neighbor]]]:
     cords = d["cords"]
     ul, lr = np.array(cords[0]), np.array(cords[1])
 
-    neighbors = [main.Dht_Neighbor.from_dict(d["giver"])]
-    n_list = [main.Dht_Neighbor.from_dict(ng) for ng in d["neighbors"]]
+    neighbors = [can.CAN_Neighbor.from_dict(d["giver"])]
+    n_list = [can.CAN_Neighbor.from_dict(ng) for ng in d["neighbors"]]
     for n in n_list:
         if utils.border_hyperrectangle(cords, n.coords):
             neighbors.append(n)
 
-    ctx = main.Dht_Context(ul.shape[0], ul, lr, d["data"])
+    ctx = can.CAN_Context(ul.shape[0], ul, lr, ext)
     ctx.neighbors = neighbors
+
+    # TODO: join event on extensions
 
     print("New coords: {}, {}".format(ctx.ks_ul, ctx.ks_lr))
     return Result(success=True, return_value=(ctx, n_list), error_msg=None)
