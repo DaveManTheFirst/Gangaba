@@ -1,0 +1,8 @@
+' ===== Theme: "Clean Academic" (Light Blue) =====
+skinparam shadowing false
+skinparam roundCorner 12
+skinparam background #FFFFFF
+skinparam defaultFontSize 13
+skinparam ArrowColor #555555
+skinparam ArrowFontColor #444444
+skinparam monochrome false

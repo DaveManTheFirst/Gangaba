@@ -1,0 +1,94 @@
+@startuml can_class
+!include theme.puml
+
+class CAN_Node {
+    + adress: IpAddress
+    + {static} new(extensions: List<CAN_Extention>): CAN_Node
+    + join(known_peers: List<IpAddress>, extensions: List<CAN_Extention>)
+    + leave()
+    + route(type: CAN_MessageType, can_address: int | string, payload: string)
+}
+
+struct CAN_Zone {
+    + upper_left: Vector
+    + lower_right: Vector
+}
+
+struct CAN_Neighbor {
+    + address: IpAdress
+}
+
+interface CAN_Extension {
+    + register_can(can: CAN_Node)
+    + on_receive(message: CAN_Message)
+    + on_join()
+    + on_new_neighbor(neighbor: CAN_Neighbor)
+    + on_leave()
+}
+
+class CAN_Dht {
+    - hash_table: HashTable<int | string, string>
+    + {static} init(): CAN_Dht
+    + get(key: int | string): string
+    + pop(key: int | string): string
+    + set(key: int | string, value: string)
+}
+
+class CAN_PubSub {
+    + {static} init(): CAN_PubSub
+    + publish(topic: string, payload: string)
+    + subscribe(subscription: CAN_Subscription)
+}
+
+struct CAN_Subscriber {
+    + topic: string
+    + address: IpAddress
+    + active: Boolean
+}
+
+struct CAN_Subscription {
+    + topic: string
+    + callback: Callback<string, string>
+}
+
+struct CAN_Message {
+    + from: IpAddress
+    + can_address: int | string
+    + payload: string
+}
+
+enum CAN_MessageType {
+    -- Core --
+    Join_Request
+    Join_Response
+    New_Neighbor
+    "..."
+    -- Extensions --
+    Dht_Get
+    Dht_Pop
+    Dht_Set
+    ....
+    PubSub_Publish
+    PubSub_Subscribe
+    ....
+    "..."
+}
+
+CAN_Node *-- "*" CAN_Neighbor
+CAN_Node *-- CAN_Zone
+CAN_Neighbor *- CAN_Zone
+
+CAN_Node o-- "*" CAN_Extension
+
+CAN_Extension <|-- CAN_Dht
+CAN_Extension <|-- CAN_PubSub
+
+CAN_Node --o CAN_Dht
+CAN_Node --o CAN_PubSub
+
+CAN_PubSub *-- "*" CAN_Subscriber
+CAN_PubSub *-- "*" CAN_Subscription
+
+CAN_Message *-- CAN_MessageType
+
+@enduml
