@@ -1,13 +1,15 @@
-from can import *
+import random
+import can
+import sys
 from can_dht import CAN_Dht
 from can_pubsub import CAN_PubSub
 from can_dht import can_dht_set, can_dht_get
 from can_pubsub import can_pubsub_publish, can_pubsub_subscribe
 
 
-def funny_func(topic: str, msg: str):
+def funny_func(topic: str, payload: str):
     # god i hate this fucking shit ass language
-    print("funny_func called with topic:", topic, "and msg:", msg["value"])
+    print("funny_func called with topic:", topic, "and payload:", payload)
     r = random.randint(0, 2 ** 6)
     print(f"Random Number for the shits and giggles: {r % 17}")
 
@@ -21,10 +23,10 @@ def main():
     can_ = None
     if sys.argv[1] == "new":
         can.CAN_IP = "127.0.0.2"
-        can_ = can_new(2, ext)
+        can_ = can.can_new(2, ext)
     if sys.argv[1] == "join":
         can.CAN_IP = sys.argv[2]
-        can_ = can_join(["127.0.0.2"], rng_seed=str(1337) + CAN_IP, ext=ext)
+        can_ = can.can_join(["127.0.0.2"], rng_seed=str(1337) + can.CAN_IP, ext=ext)
 
     assert can_ is not None
 
@@ -73,4 +75,4 @@ def main():
             print(value)
 
     print("\nShutting down...")
-    can_leave(can_)
+    can.can_leave(can_)

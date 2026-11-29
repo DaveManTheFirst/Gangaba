@@ -64,10 +64,12 @@ def on_recv(pub_sub: CAN_PubSub, msg: CAN_Message) -> Result[int]:
         if not con:
             sub = CAN_Subscriber(msg.can_addr, msg.from_, True)
             pub_sub.subscribers.append(sub)
+            print("New subscription: {}".format(sub))
 
         return ok(CAN_EXT_HANDLED)
 
     if msg.type == CAN_PUB:
+        print("PUB: {}".format(msg))
         msg_bytes = socket_handling.sock_tcp_clt_read(msg.from_, CAN_TCP_PORT)
 
         for sub in pub_sub.subscribers:
@@ -164,5 +166,5 @@ def can_pubsub_subscribe(pub_sub: CAN_PubSub, topic: str, callback: Callable[[st
 
     read, write = os.pipe()
     pub_sub.thread_info = CAN_ThreadInfo(read, write)
-    pub_sub.thread = Thread(args=(pub_sub,))
+    pub_sub.thread = Thread(target=can_pubsub_thread, args=(pub_sub,))
     pub_sub.thread.start()

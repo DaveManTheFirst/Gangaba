@@ -1,13 +1,10 @@
 import random
-import sys
 import math
 from typing import Any, Callable
-from dataclasses import dataclass
 import threading
-import signal
 import select
 import os
-import socket as sk
+from dataclasses import dataclass
 
 import messages
 import socket_handling
@@ -185,6 +182,7 @@ def can_join(known_peers: list[str], ext: list[CAN_Extension], rng_seed = None) 
     if rng_seed is not None:
         random.seed(rng_seed)
     r = random.randint(0, 2 ** CAN_KEY_BITS)
+
     mess = gen_join_request(r, CAN_IP)
 
     # TODO: get rid of static port, save port in CAN_Neighbor struct
@@ -239,6 +237,10 @@ def can_leave(can: CAN_Node):
     # TODO: this is only for closing the socket correctly, CAN stuff is not handled at all!!
     # signal thread via pipe that it should finish
     os.close(can.thread_info.stop_write_fd)
+
+    for ext in can.ctx.extensions:
+        ext.on_leave()
+
     can.thread.join()
 
 def can_route(can: CAN_Node, type_: int, can_addr: int | str, payload: str = ""):

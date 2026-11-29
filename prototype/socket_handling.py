@@ -13,7 +13,7 @@ def create_udp() -> sk.socket:
 def sock_tcp_srv_create(ip: str, port: int) -> sk.socket:
     tcp_sock = _create_tcp()
     tcp_sock.bind((ip, port))
-    tcp_sock.listen(1)
+    tcp_sock.listen(10)
     return tcp_sock
 
 
