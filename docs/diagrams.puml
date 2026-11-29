@@ -4,7 +4,7 @@
 class CAN_Node {
     + adress: IpAddress
     + {static} new(extensions: List<CAN_Extention>): CAN_Node
-    + join(known_peers: List<IpAddress>, extensions: List<CAN_Extention>)
+    + {static} join(known_peers: List<IpAddress>, extensions: List<CAN_Extention>)
     + leave()
     + route(type: CAN_MessageType, can_address: int | string, payload: string)
 }
