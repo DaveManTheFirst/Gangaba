@@ -10,7 +10,7 @@ class Result[T]:
     def is_faulty(self):
         return self.success is False or self.return_value is None
 
-def ok[T](ret: T) -> Result[T]:
+def ok[T](ret: T = None) -> Result[T]:
     return Result(success=True, return_value=ret, error_msg=None)
 
 def err[T = None](error_msg: str) -> Result[T]:
