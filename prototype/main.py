@@ -3,7 +3,7 @@ import can
 import sys
 from can_dht import CAN_Dht
 from can_pubsub import CAN_PubSub
-from can_dht import can_dht_set, can_dht_get
+from can_dht import can_dht_set, can_dht_get, can_dht_pop
 from can_pubsub import can_pubsub_publish, can_pubsub_subscribe
 
 
@@ -30,14 +30,12 @@ def main():
 
     assert can_ is not None
 
-    dht.can = can_
-    pubsub.can = can_
-
     import re
-    set_reg = re.compile(r"\[(?P<key>\w+)\]\s+=\s+(?P<value>\w+)")
-    pub_reg = re.compile(r"\[(?P<key>\w+)\]\s+\?\s+(?P<value>\w+)")
-    sub_reg = re.compile(r"\[(?P<key>\w+)\]\s+subscribe")
-    get_reg = re.compile(r"\[(?P<key>\w+)\]")
+    set_reg = re.compile(r"^\[(?P<key>\w+)\]\s+=\s*\"(?P<value>.+)\"\s*$")
+    pub_reg = re.compile(r"^\[(?P<key>\w+)\]\s+publish\(\s*\"(?P<value>\w+)\"\s*\)\s*$")
+    sub_reg = re.compile(r"^\[(?P<key>\w+)\]\s+subscribe\(\)\s*$")
+    get_reg = re.compile(r"^\[(?P<key>\w+)\]\s+get\(\)\s*$")
+    pop_reg = re.compile(r"^\[(?P<key>\w+)\]\s+pop\(\)\s*$")
 
     while True:
         try:
@@ -71,8 +69,16 @@ def main():
         if gr is not None:
             key = gr.group("key")
             value = can_dht_get(dht, key)
+            if value is not None:
+                print("[{}] = {}".format(key, value))
+            continue
 
-            print(value)
+        pr = pop_reg.fullmatch(i)
+        if pr is not None:
+            key = pr.group("key")
+            value = can_dht_pop(dht, key)
+            if value is not None:
+                print("[{}] = {}".format(key, value))
 
     print("\nShutting down...")
     can.can_leave(can_)

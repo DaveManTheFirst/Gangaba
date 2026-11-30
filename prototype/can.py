@@ -119,7 +119,6 @@ def can_thread(ti: CAN_ThreadInfo, ctx: CAN_Context):
     po.register(ti.stop_read_fd, select.POLLIN)
 
     while True:
-        print(str.format("Neighbors: {0}", ctx.neighbors))
         fdev = po.poll()
 
         if not fdev:
@@ -172,7 +171,13 @@ def can_new(ks_dim: int, ext: list[CAN_Extension])-> CAN_Node:
     thread = threading.Thread(target=can_thread, args=(thread_info, ctx,))
     thread.start()
 
-    return CAN_Node(thread_info, ctx, thread)
+    can = CAN_Node(thread_info, ctx, thread)
+
+    # basically CAN_Extension.register
+    for e in ext:
+        e.impl.can = can
+
+    return can
 
 def can_join(known_peers: list[str], ext: list[CAN_Extension], rng_seed = None) -> CAN_Node:
     sock = socket_handling.create_udp()
@@ -231,7 +236,13 @@ def can_join(known_peers: list[str], ext: list[CAN_Extension], rng_seed = None) 
     thread = threading.Thread(target=can_thread, args=(thread_info, ctx,))
     thread.start()
 
-    return CAN_Node(thread_info, ctx, thread)
+    can = CAN_Node(thread_info, ctx, thread)
+
+    # basically CAN_Extension.register
+    for e in ext:
+        e.impl.can = can
+
+    return can
 
 def can_leave(can: CAN_Node):
     # TODO: this is only for closing the socket correctly, CAN stuff is not handled at all!!

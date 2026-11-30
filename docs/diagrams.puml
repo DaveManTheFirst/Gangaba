@@ -4,7 +4,7 @@
 class CAN_Node {
     + adress: IpAddress
     + {static} new(extensions: List<CAN_Extention>): CAN_Node
-    + {static} join(known_peers: List<IpAddress>, extensions: List<CAN_Extention>)
+    + {static} join(known_peers: List<IpAddress>, extensions: List<CAN_Extention>): CAN_Node
     + leave()
     + route(type: CAN_MessageType, can_address: int | string, payload: string)
 }
@@ -90,5 +90,36 @@ CAN_PubSub *-- "*" CAN_Subscriber
 CAN_PubSub *-- "*" CAN_Subscription
 
 CAN_Message *-- CAN_MessageType
+
+@enduml
+
+@startuml route_sequence
+!include theme.puml
+
+actor "Sender" as S
+
+entity "N Nodes in CAN" as N
+entity "Receiver" as R
+
+activate S
+
+S --> N: send(message_type, can_addr, from=me)
+
+loop while sendto not Receiver
+    N -> N: ontains_address(zone, can_addr) [false]
+    N --> N: send(message_type, can_addr, from)
+    ...
+end
+
+N --> R: send(message_type, can_addr, from)
+activate R
+R -> R: contains_address(zone, can_addr) [true]
+R -> R: handle_message(message_type, can_addr, from)
+activate R
+S <-> R: Response dependent on message_type
+
+deactivate R
+deactivate R
+deactivate S
 
 @enduml
