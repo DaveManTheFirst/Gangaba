@@ -2,3 +2,4 @@
 .idea/
 .venv/
 __pycache__/
+database_files/ggb_sqlite.db
