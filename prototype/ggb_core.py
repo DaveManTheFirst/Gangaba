@@ -18,6 +18,7 @@ from result import ERR_BAD_REQUEST, err, ok, Result
 #        ggb server new / <ip> --> only starts CAN with services without DB or GUI (shutdown with Ctrl+C)
 #        ggb test-server --> functionality of current testbench
 #  - some parts are probably missing error handling (sending messages, writing to DB, ...)
+#  - closing the client does not terminate the program
 
 @dataclass
 class GGBContext:
