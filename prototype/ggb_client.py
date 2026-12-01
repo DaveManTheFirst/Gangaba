@@ -21,8 +21,8 @@ img = img.resize((32, 32), Image.Resampling.LANCZOS)
 default_img = ImageTk.PhotoImage(img)
 
 style = ttk.Style()
-style.configure("Contacts.TButton", borderwidth=0, relief=tk.FLAT, anchor=tk.W, font=("", 12))
-style.configure("Contacts.Active.TButton", borderwidth=0, relief=tk.FLAT, anchor=tk.W, font=("", 12), background="#BBBBBB")
+style.configure("Contacts.TButton", borderwidth=1, relief=tk.RAISED, anchor=tk.W, font=("", 12))
+style.configure("Contacts.Active.TButton", borderwidth=1, relief=tk.SUNKEN, anchor=tk.W, font=("", 12), background="#CACACA")
 style.map("Contacts.Active.TButton", background=[(tk.ACTIVE, "#CACACA")])
 
 
@@ -44,7 +44,8 @@ class VisualContact:
             text=name,
             image=self.image,
             compound=tk.LEFT,
-            style="Contacts.TButton"
+            style="Contacts.TButton",
+            takefocus=False,
         )
         self.contact = contact
 
@@ -61,6 +62,8 @@ class VisualContacts:
     def switch_contact(self, contact: Contact):
         assert contact in [ vc.contact for vc in self.contacts ], "Name not present in Contacts list"
 
+        if self.active_contact == contact:
+            return
         self.active_contact = contact
 
         for vc in self.contacts:
@@ -78,7 +81,7 @@ class VisualContacts:
     def add_contact(self, contact: Contact):
         visual_contact = VisualContact(self.parent, contact)
         visual_contact.btn.configure(command=lambda c=contact: self.switch_contact(c))
-        visual_contact.btn.pack(fill="x")
+        visual_contact.btn.pack(fill="x", padx="2", pady="0 2")
         self.contacts.append(visual_contact)
 
     def set_handler(self, func: Callable[[Contact | None], None]):
