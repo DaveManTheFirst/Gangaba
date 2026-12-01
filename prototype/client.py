@@ -1,5 +1,4 @@
-import base64
-from dataclasses import dataclass
+import binascii
 from typing import Callable
 
 import PIL
@@ -34,56 +33,58 @@ style.configure("Contacts.TButton", borderwidth=0, relief=tk.FLAT, anchor=tk.W, 
 style.configure("Contacts.Active.TButton", borderwidth=0, relief=tk.FLAT, anchor=tk.W, font=("", 12), background="#BBBBBB")
 style.map("Contacts.Active.TButton", background=[(tk.ACTIVE, "#CACACA")])
 
-class VisualContacts:
-    class VisualContact:
-        def __init__(self, parent: ttk.Frame, contact: Contact):
+
+class VisualContact:
+    def __init__(self, parent: ttk.Frame, contact: Contact):
+        try:
             img_bytes = base64.b64decode(contact.thumbnail_base64)
-            try:
-                img = Image.open(BytesIO(img_bytes)).resize((32, 32), Image.Resampling.LANCZOS)
-                img = ImageTk.PhotoImage(img)
-            except PIL.UnidentifiedImageError:
-                img = default_img
+            pil_img = Image.open(BytesIO(img_bytes)).resize((32, 32), Image.Resampling.LANCZOS)
+            self.image = ImageTk.PhotoImage(pil_img)
+        except (PIL.UnidentifiedImageError, OSError, ValueError):
+            self.image = default_img
+        except binascii.Error:
+            print("Error: decoded invalid base64 string.")
+            self.image = default_img
 
-            name = contact.first_name + " " + contact.last_name
-            self.btn = ttk.Button(
-                parent,
-                text=name,
-                image=img,
-                compound=tk.LEFT,
-                style="Contacts.TButton"
-            )
-            self.btn.pack(fill="x")
-            self.contact = contact
-            self.active = False
+        name = f"{contact.first_name} {contact.last_name}"
+        self.btn = ttk.Button(
+            parent,
+            text=name,
+            image=self.image,
+            compound=tk.LEFT,
+            style="Contacts.TButton"
+        )
+        self.contact = contact
 
+
+class VisualContacts:
     def __init__(self, parent: ttk.Frame, contacts: list[Contact]):
-        self.contacts: list[VisualContacts.VisualContact] = []
+        self.contacts: list[VisualContact] = []
         self.parent = parent
-        self.func: Callable[[Contact | None], None] = lambda c: None
+        self.active_contact: Contact | None = None
+        self.func: Callable[[Contact], None] = lambda c: None
         for contact in contacts:
             self.add_contact(contact)
 
-    def switch_contact(self, contact: Contact | None):
-        assert contact in [ vc.contact for vc in self.contacts ] if contact is not None else True, "Name not present in Contacts list"
+    def switch_contact(self, contact: Contact):
+        assert contact in [ vc.contact for vc in self.contacts ], "Name not present in Contacts list"
+
+        self.active_contact = contact
 
         for vc in self.contacts:
-            if contact == vc.contact:
-                vc.btn.configure(style="Contacts.Active.TButton")
-                vc.active = True
-            else:
-                vc.btn.configure(style="Contacts.TButton")
-                vc.active = False
+                vc.btn.configure(
+                    style="Contacts.Active.TButton"
+                    if vc.contact == contact
+                    else "Contacts.TButton"
+                )
 
-        self.func(self.get_active_contact())
+        self.func(contact)
 
     def get_active_contact(self) -> Contact | None:
-        for vc in self.contacts:
-            if vc.active:
-                return vc.contact
-        return None
+        return self.active_contact
 
     def add_contact(self, contact: Contact):
-        visual_contact = VisualContacts.VisualContact(self.parent, contact)
+        visual_contact = VisualContact(self.parent, contact)
         visual_contact.btn.configure(command=lambda c=contact: self.switch_contact(c))
         visual_contact.btn.pack(fill="x")
         self.contacts.append(visual_contact)
@@ -91,8 +92,16 @@ class VisualContacts:
     def set_handler(self, func: Callable[[Contact | None], None]):
         self.func = func
 
+
 def new_chat(vc: VisualContacts):
     user_name = simpledialog.askstring("Start new Chat.", "Enter a valid username:")
+    if not user_name:
+        return
+
+    user_name = user_name.strip()
+    if not user_name:
+        return
+
     contact = ggb_load_and_add_contact(user_name if user_name else "error") # TODO: "error" is only the test string for a wrong user_name, not actual error handling!
     if contact is None:
         messagebox.showerror("Error", "Please enter a valid username!")
@@ -112,7 +121,8 @@ def create_sidebar(frame: ttk.Frame, contacts: list[Contact]) -> VisualContacts:
     return visual_contacts
 
 def empty_main(frame: ttk.Frame):
-    [ child.destroy() for child in frame.winfo_children() ]
+    for child in frame.winfo_children():
+        child.destroy()
 
     child = ttk.Frame(frame)
     child.pack(anchor="center", expand=True)
@@ -121,7 +131,8 @@ def empty_main(frame: ttk.Frame):
     ttk.Label(child, text="Select a contact to chat ...", font=("", 12)).pack()
 
 def render_initial_messages(messages: ttk.Frame, chat: Chat):
-    [child.destroy() for child in messages.winfo_children()]
+    for child in messages.winfo_children():
+        child.destroy()
 
     for message in chat:
         append_message(messages, message)
@@ -132,6 +143,11 @@ def append_message(messages: ttk.Frame, message: ChatMessage):
         mf.pack(side="top" ,anchor="se", pady="0 5")
     else:
         mf.pack(side="top", anchor="sw", pady="0 5")
+
+    canvas: tk.Canvas = messages.master
+    canvas.configure(scrollregion=canvas.bbox("all"))
+    canvas.yview_moveto(1)
+
 
 def send_message(messages_frame: ttk.Frame, vc: VisualContacts, message_field: tk.StringVar):
     message = message_field.get()
@@ -148,11 +164,12 @@ def send_message(messages_frame: ttk.Frame, vc: VisualContacts, message_field: t
     append_message(messages_frame, chat_message)
     message_field.set("")
 
-def handle_new_message(messages_frame: ttk.Frame, vc: VisualContacts, chat: Contact, message: ChatMessage):
-    if chat != vc.get_active_contact():
-        return
+def handle_new_message(messages_frame: ttk.Frame, vc: VisualContacts, contact: Contact, message: ChatMessage):
+    def update_ui():
+        if contact == vc.get_active_contact():
+            append_message(messages_frame, message)
 
-    append_message(messages_frame, message)
+    root.after(0, update_ui)
 
 
 def chat_main(frame: ttk.Frame, vc: VisualContacts):
