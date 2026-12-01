@@ -161,8 +161,24 @@ def chat_main(frame: ttk.Frame, vc: VisualContacts):
     sendbar = ttk.Frame(frame, relief="ridge", borderwidth="2")
     sendbar.pack(side="bottom", fill="x")
 
-    messages = ttk.Frame(frame)
-    messages.pack(fill="x", pady="5", padx="5")
+    canvas = tk.Canvas(frame)
+    scrollbar = tk.Scrollbar(frame, orient="vertical", command=canvas.yview)
+    scrollbar.pack(side="right", fill="y", pady="0 5")
+    canvas.pack(fill="both", expand=True, pady="0 5", padx="0 5")
+
+    canvas.configure(yscrollcommand=scrollbar.set)
+
+    messages = ttk.Frame(canvas)
+    window = canvas.create_window((0, 0), window=messages, anchor="nw")
+
+    canvas.bind(
+        "<Configure>",
+        lambda e: canvas.itemconfigure(window, width=e.width)
+    )
+    messages.bind(
+        "<Configure>",
+        lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
+    )
 
     contact = vc.get_active_contact()
     render_initial_messages(messages, ggb_load_chat(contact) if contact else [])
@@ -173,7 +189,9 @@ def chat_main(frame: ttk.Frame, vc: VisualContacts):
     send_message_handler = lambda: send_message(messages, vc, message)
     ttk.Button(sendbar, text="Send",
                command=send_message_handler).pack(side="right", padx="5", pady="5")
-    ttk.Entry(sendbar, textvariable=message).pack(fill="x", ipady="5", padx="5 0", pady="5")
+    tb = ttk.Entry(sendbar, textvariable=message)
+    tb.pack(fill="x", ipady="5", padx="5 0", pady="5")
+    tb.bind("<Return>", lambda e: send_message_handler())
 
     ggb_set_new_message_handler(lambda co, ch: handle_new_message(messages, vc, co, ch))
 
