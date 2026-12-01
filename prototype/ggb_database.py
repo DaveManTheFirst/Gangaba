@@ -159,10 +159,10 @@ def do_stuff():
     mn = "t0bsen"
     d = Contact(username=dn, firstname="david", lastname="ger", profile_picture="")
     p = Contact(username=pn, firstname="paul", lastname="fro", profile_picture="")
-    create_contact(d)
-    create_chat(d)
-    create_contact(p)
-    create_chat(p)
+    ggb_create_contact(d)
+    ggb_create_chat(d)
+    ggb_create_contact(p)
+    ggb_create_chat(p)
     ggb_set_message(d, ChatMessage(dn, "Hallo T0bsen!", datetime.datetime.now()))
     sleep(1)
     ggb_set_message(d, ChatMessage(mn, "Hallo Daveman!", datetime.datetime.now()))
@@ -182,4 +182,4 @@ def do_stuff():
         for m in c.messages:
             print(f"[{m.timestamp}] -> {m.sender}: {m.content}")
 
-#do_stuff()
+# do_stuff()
