@@ -82,3 +82,6 @@ def main():
 
     print("\nShutting down...")
     can.can_leave(can_)
+
+if __name__ == "__main__":
+    main()
