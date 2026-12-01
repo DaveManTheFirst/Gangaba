@@ -1,11 +1,15 @@
 import random
+import time
+
 import can
 import sys
+
 from can_dht import CAN_Dht
 from can_pubsub import CAN_PubSub
 from can_dht import can_dht_set, can_dht_get, can_dht_pop
 from can_pubsub import can_pubsub_publish, can_pubsub_subscribe
-
+from ggb_core import ggb_init_user, GGBContext
+import ggb_database
 
 def funny_func(topic: str, payload: str):
     # god i hate this fucking shit ass language
@@ -83,5 +87,33 @@ def main():
     print("\nShutting down...")
     can.can_leave(can_)
 
+def test_chats():
+    dht = CAN_Dht()
+    pubsub = CAN_PubSub()
+    ext = [dht.can_extension, pubsub.can_extension]
+
+    ggb_database._DATABASE = f'database_files/db/test/{sys.argv[3]}.db'
+    ggb_database.init()
+
+    time.sleep(2)
+    can.CAN_IP = sys.argv[2]
+    can_ = can.can_join(["127.0.0.2"], rng_seed=str(1337) + can.CAN_IP, ext=ext)
+
+    assert can_ is not None
+    time.sleep(2)
+    ggb_u = ggb_database.Contact(username=sys.argv[3], firstname=sys.argv[4], lastname=sys.argv[5], profile_picture="")
+    ggb_c = GGBContext(dht=dht, ps=pubsub, user=ggb_u)
+    ggb_init_user(ggb_c)
+
+    time.sleep(2)
+    from ggb_client import start_client
+    start_client()
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1] == "new":
+        main()
+    if sys.argv[1] == "join":
+        main()
+    if sys.argv[1] == "client":
+        test_chats()

@@ -1,4 +1,5 @@
 import binascii
+import datetime
 from typing import Callable
 
 import PIL
@@ -8,20 +9,11 @@ import tkinter as tk
 from io import BytesIO
 import base64
 
-from gangaba_core import (
-    Contact,
-    Chat,
-    ChatMessage,
-    ME,
-    ggb_load_contacts,
-    ggb_load_and_add_contact,
-    ggb_load_chat,
-    ggb_send_message,
-    ggb_set_new_message_handler
-)
+from ggb_database import Contact, Chat, ChatMessage, ggb_load_chat, ggb_load_contacts
+from ggb_core import ggb_send_message, ggb_set_new_message_handler, ME, ggb_add_contact
 
 root = tk.Tk()
-root.title("Gangaba Messenger")
+root.title(f"Gangaba Messenger - {ME.username}")
 root.geometry("800x600")
 
 img = Image.open("user.png")
@@ -37,7 +29,7 @@ style.map("Contacts.Active.TButton", background=[(tk.ACTIVE, "#CACACA")])
 class VisualContact:
     def __init__(self, parent: ttk.Frame, contact: Contact):
         try:
-            img_bytes = base64.b64decode(contact.thumbnail_base64)
+            img_bytes = base64.b64decode(contact.profile_picture)
             pil_img = Image.open(BytesIO(img_bytes)).resize((32, 32), Image.Resampling.LANCZOS)
             self.image = ImageTk.PhotoImage(pil_img)
         except (PIL.UnidentifiedImageError, OSError, ValueError):
@@ -46,7 +38,7 @@ class VisualContact:
             print("Error: decoded invalid base64 string.")
             self.image = default_img
 
-        name = f"{contact.first_name} {contact.last_name}"
+        name = f"{contact.firstname} {contact.lastname}"
         self.btn = ttk.Button(
             parent,
             text=name,
@@ -102,12 +94,12 @@ def new_chat(vc: VisualContacts):
     if not user_name:
         return
 
-    contact = ggb_load_and_add_contact(user_name if user_name else "error") # TODO: "error" is only the test string for a wrong user_name, not actual error handling!
-    if contact is None:
+    contact_res = ggb_add_contact(user_name if user_name else "error") # TODO: "error" is only the test string for a wrong user_name, not actual error handling!
+    if contact_res.is_faulty():
         messagebox.showerror("Error", "Please enter a valid username!")
         return
 
-    vc.add_contact(contact)
+    vc.add_contact(contact_res.return_value)
 
 
 def create_sidebar(frame: ttk.Frame, contacts: list[Contact]) -> VisualContacts:
@@ -130,19 +122,22 @@ def empty_main(frame: ttk.Frame):
     ttk.Label(child, text="Hello to Gangaba!", font=("", 12)).pack()
     ttk.Label(child, text="Select a contact to chat ...", font=("", 12)).pack()
 
-def render_initial_messages(messages: ttk.Frame, chat: Chat):
+def render_initial_messages(messages: ttk.Frame, chat: Chat | None):
     for child in messages.winfo_children():
         child.destroy()
 
-    for message in chat:
-        append_message(messages, message)
+    if chat is None:
+        return
 
-def append_message(messages: ttk.Frame, message: ChatMessage):
+    for message in chat.messages:
+        append_message(messages, message, chat.partner)
+
+def append_message(messages: ttk.Frame, message: ChatMessage, contact: Contact):
     mf = ttk.Label(messages, text=message.content, background="#BBBBBB", padding="5", wraplength=500, justify=tk.LEFT)
-    if message.from_ == ME:
-        mf.pack(side="top" ,anchor="se", pady="0 5")
+    if message.sender == contact.username:
+        mf.pack(side="top" ,anchor="sw", pady="0 5")
     else:
-        mf.pack(side="top", anchor="sw", pady="0 5")
+        mf.pack(side="top", anchor="se", pady="0 5")
 
     canvas: tk.Canvas = messages.master
     canvas.configure(scrollregion=canvas.bbox("all"))
@@ -154,20 +149,19 @@ def send_message(messages_frame: ttk.Frame, vc: VisualContacts, message_field: t
     if len(message) <= 0:
         return
 
-    chat_message = ChatMessage(message, ME)
     contact = vc.get_active_contact()
     if contact is None:
         print("Error: Trying to send message when no chat is selected.")
         return
 
-    ggb_send_message(chat_message, contact) # TODO: Error Handling
-    append_message(messages_frame, chat_message)
+    chat_message = ggb_send_message(message, contact) # TODO: Error Handling
+    append_message(messages_frame, chat_message, contact)
     message_field.set("")
 
 def handle_new_message(messages_frame: ttk.Frame, vc: VisualContacts, contact: Contact, message: ChatMessage):
     def update_ui():
         if contact == vc.get_active_contact():
-            append_message(messages_frame, message)
+            append_message(messages_frame, message, contact)
 
     root.after(0, update_ui)
 
@@ -198,9 +192,9 @@ def chat_main(frame: ttk.Frame, vc: VisualContacts):
     )
 
     contact = vc.get_active_contact()
-    render_initial_messages(messages, ggb_load_chat(contact) if contact else [])
+    render_initial_messages(messages, ggb_load_chat(contact) if contact else None)
 
-    vc.set_handler(lambda c: render_initial_messages(messages, ggb_load_chat(c) if c else []))
+    vc.set_handler(lambda c: render_initial_messages(messages, ggb_load_chat(c) if c else None))
 
     message = tk.StringVar()
     send_message_handler = lambda: send_message(messages, vc, message)
@@ -212,19 +206,19 @@ def chat_main(frame: ttk.Frame, vc: VisualContacts):
 
     ggb_set_new_message_handler(lambda co, ch: handle_new_message(messages, vc, co, ch))
 
+def start_client():
+    sidebar = ttk.Frame(root, width=250, borderwidth=2, relief="raised")
+    sidebar.pack(side="left", fill="y", padx="5", pady="5")
+    sidebar.pack_propagate(False)
 
-sidebar = ttk.Frame(root, width=250, borderwidth=2, relief="raised")
-sidebar.pack(side="left", fill="y", padx="5", pady="5")
-sidebar.pack_propagate(False)
+    visual_contacts = create_sidebar(sidebar, ggb_load_contacts())
 
-visual_contacts = create_sidebar(sidebar, ggb_load_contacts())
+    main = ttk.Frame(root)
+    main.pack(fill="both", expand=True, padx="0 5", pady="5")
+    main.pack_propagate(False)
 
-main = ttk.Frame(root)
-main.pack(fill="both", expand=True, padx="0 5", pady="5")
-main.pack_propagate(False)
+    empty_main(main)
 
-empty_main(main)
+    visual_contacts.set_handler(lambda c: chat_main(main, visual_contacts))
 
-visual_contacts.set_handler(lambda c: chat_main(main, visual_contacts))
-
-root.mainloop()
+    root.mainloop()

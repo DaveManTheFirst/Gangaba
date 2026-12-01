@@ -3,10 +3,11 @@ from dataclasses import dataclass
 from time import sleep
 from typing import List
 import datetime
+from pathlib import Path
 
 from result import Result, err, ok
 
-_DATABASE = 'database_files/ggb_sqlite.db'
+_DATABASE = 'database_files/db/ggb_sqlite.db'
 
 @dataclass
 class Contact:
@@ -16,7 +17,7 @@ class Contact:
     profile_picture: str
 
 @dataclass
-class Message:
+class ChatMessage:
     sender: str
     content: str
     timestamp: datetime.datetime
@@ -24,11 +25,13 @@ class Message:
 @dataclass
 class Chat:
     partner: Contact
-    messages: List[Message]
+    messages: List[ChatMessage]
     create_date: datetime.datetime
 
 
 def init():
+    db_path = Path(_DATABASE)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
     with  sqlite3.connect(_DATABASE) as conn:
         conn.execute("PRAGMA foreign_keys = 1")
 
@@ -38,7 +41,7 @@ def init():
             sql_script = file.read()
         cur.executescript(sql_script)
 
-def create_contact(contact: Contact) -> Result:
+def ggb_create_contact(contact: Contact) -> Result:
     with  sqlite3.connect(_DATABASE) as conn:
         conn.execute("PRAGMA foreign_keys = 1")
 
@@ -54,7 +57,7 @@ def create_contact(contact: Contact) -> Result:
         conn.commit()
     return ok()
 
-def create_chat(contact: Contact) -> Result:
+def ggb_create_chat(contact: Contact) -> Result:
     with  sqlite3.connect(_DATABASE) as conn:
         conn.execute("PRAGMA foreign_keys = 1")
         cur = conn.cursor()
@@ -71,9 +74,34 @@ def create_chat(contact: Contact) -> Result:
     return ok()
 
 def get_chat_from_username(username: str):
-    return get_chat(Contact(username=username, firstname="", lastname="", profile_picture=""))
+    return ggb_load_chat(Contact(username=username, firstname="", lastname="", profile_picture=""))
 
-def get_chat(contact: Contact):
+def ggb_load_contacts() -> List[Contact]:
+    with  sqlite3.connect(_DATABASE) as conn:
+        conn.execute("PRAGMA foreign_keys = 1")
+
+        cur=conn.cursor()
+        res = cur.execute("SELECT CO_USERNAME, CO_FIRSTNAME, CO_LASTNAME, CO_IMG FROM CONTACTS").fetchall()
+
+        contacts = []
+
+        for c in res:
+            contacts.append(Contact(username=c[0], firstname=c[1], lastname=c[2], profile_picture=c[3]))
+
+        return contacts
+
+def ggb_load_contact(username: str) -> Result[Contact]:
+    with  sqlite3.connect(_DATABASE) as conn:
+        conn.execute("PRAGMA foreign_keys = 1")
+
+        cur=conn.cursor()
+        res = cur.execute("SELECT CO_USERNAME, CO_FIRSTNAME, CO_LASTNAME, CO_IMG FROM CONTACTS WHERE CO_USERNAME = ?", (username,)).fetchone()
+        if res is None:
+            return err("Contact does not exist")
+
+        return ok(Contact(username=res[0], firstname=res[1], lastname=res[2], profile_picture=res[3]))
+
+def ggb_load_chat(contact: Contact) -> Chat:
     with  sqlite3.connect(_DATABASE) as conn:
         conn.execute("PRAGMA foreign_keys = 1")
         cur = conn.cursor()
@@ -101,11 +129,11 @@ def get_chat(contact: Contact):
         m = res.fetchall()
         msg = []
         for x in m:
-            me = Message(sender=x[0], content=x[1], timestamp=x[2])
+            me = ChatMessage(sender=x[0], content=x[1], timestamp=x[2])
             msg.append(me)
         return Chat(partner=c, messages=msg, create_date=s)
 
-def set_message(chat: Chat, message: Message):
+def ggb_set_message(contact: Contact, message: ChatMessage):
     with  sqlite3.connect(_DATABASE) as conn:
         conn.execute("PRAGMA foreign_keys = 1")
 
@@ -115,7 +143,7 @@ def set_message(chat: Chat, message: Message):
                 FROM CHATS
                 INNER JOIN CONTACTS ON CHATS.CA_PARTNER = CONTACTS.CO_ID
                 WHERE CONTACTS.CO_USERNAME = ?
-                """, (chat.partner.username,))
+                """, (contact.username,))
 
         ch = res.fetchone()[0]
 
@@ -124,33 +152,34 @@ def set_message(chat: Chat, message: Message):
         VALUES (?, ?, ?, ?)
                 """, (message.content, message.timestamp, message.sender, ch))
 
-init()
-dn = "daveman"
-pn = "somelink"
-mn = "t0bsen"
-d = Contact(username=dn, firstname="david", lastname="ger", profile_picture="")
-p = Contact(username=pn, firstname="paul", lastname="fro", profile_picture="")
-create_contact(d)
-create_chat(d)
-create_contact(p)
-create_chat(p)
-c_d = get_chat(d)
-c_p = get_chat(p)
-set_message(c_d, Message(dn, "Hallo T0bsen!", datetime.datetime.now()))
-sleep(1)
-set_message(c_d, Message(mn, "Hallo Daveman!", datetime.datetime.now()))
-sleep(1)
-set_message(c_p, Message(pn, "Hallo somelink!", datetime.datetime.now()))
-sleep(1)
-set_message(c_d, Message(dn, "Wie gehts", datetime.datetime.now()))
-sleep(1)
-set_message(c_p, Message(mn, "Hallo tobi", datetime.datetime.now()))
+def do_stuff():
+    init()
+    dn = "daveman"
+    pn = "somelink"
+    mn = "t0bsen"
+    d = Contact(username=dn, firstname="david", lastname="ger", profile_picture="")
+    p = Contact(username=pn, firstname="paul", lastname="fro", profile_picture="")
+    create_contact(d)
+    create_chat(d)
+    create_contact(p)
+    create_chat(p)
+    ggb_set_message(d, ChatMessage(dn, "Hallo T0bsen!", datetime.datetime.now()))
+    sleep(1)
+    ggb_set_message(d, ChatMessage(mn, "Hallo Daveman!", datetime.datetime.now()))
+    sleep(1)
+    ggb_set_message(p, ChatMessage(pn, "Hallo somelink!", datetime.datetime.now()))
+    sleep(1)
+    ggb_set_message(d, ChatMessage(dn, "Wie gehts", datetime.datetime.now()))
+    sleep(1)
+    ggb_set_message(p, ChatMessage(mn, "Hallo tobi", datetime.datetime.now()))
 
-ch = [get_chat(d), get_chat(p)]
+    ch = [ggb_load_chat(d), ggb_load_chat(p)]
 
-for c in ch:
-    print(f"Printing Chat with {c.partner.firstname} {c.partner.lastname} aka {c.partner.username}")
-    c.messages.sort(key=lambda me: me.timestamp)
+    for c in ch:
+        print(f"Printing Chat with {c.partner.firstname} {c.partner.lastname} aka {c.partner.username}")
+        c.messages.sort(key=lambda me: me.timestamp)
 
-    for m in c.messages:
-        print(f"[{m.timestamp}] -> {m.sender}: {m.content}")
+        for m in c.messages:
+            print(f"[{m.timestamp}] -> {m.sender}: {m.content}")
+
+#do_stuff()
