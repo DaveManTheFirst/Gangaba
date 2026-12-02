@@ -9,17 +9,6 @@ import can_dht, can_pubsub
 from ggb_database import ggb_set_message, ggb_load_contact, ChatMessage, Contact, ggb_create_contact, ggb_create_chat
 from result import ERR_BAD_REQUEST, err, ok, Result
 
-# Some Notes:
-#  - Contact of user should be stored inside the DB
-#    Solution: App could be only started via terminal command
-#    --> CLI:
-#        ggb init <user_name> <first_name> <last_name> <path/to/profile_picture> [path/to/db=~/.config/gangaba/<user_name>.db]
-#        ggb client <ip> --> starts tkinter GUI
-#        ggb server new / <ip> --> only starts CAN with services without DB or GUI (shutdown with Ctrl+C)
-#        ggb test-server --> functionality of current testbench
-#  - some parts are probably missing error handling (sending messages, writing to DB, ...)
-#  - closing the client does not terminate the program
-
 @dataclass
 class GGBContext:
     dht: can_dht.CAN_Dht

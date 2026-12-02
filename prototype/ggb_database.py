@@ -1,13 +1,14 @@
 import sqlite3
 from dataclasses import dataclass
-from time import sleep
 from typing import List
 import datetime
 from pathlib import Path
 
+import ggb_core
 from result import Result, err, ok
 
 _DATABASE = 'database_files/db/ggb_sqlite.db'
+GGB_DATABASE_EXTENSION = "_sqlite.db"
 
 @dataclass
 class Contact:
@@ -29,9 +30,16 @@ class Chat:
     create_date: datetime.datetime
 
 
-def init():
+def ggb_db_init(me: Contact | None = None) -> bool:
+    """
+    If me is a Contact, first time initialization
+    If me is None, database must have been initialized before, used for any other than first initialization
+    :param me: Contact of my self
+    :return:
+    """
     db_path = Path(_DATABASE)
     db_path.parent.mkdir(parents=True, exist_ok=True)
+    print(f"Initializing Database: {_DATABASE}")
     with  sqlite3.connect(_DATABASE) as conn:
         conn.execute("PRAGMA foreign_keys = 1")
 
@@ -40,6 +48,31 @@ def init():
         with open("database_files/ggb_schema.sql", "r") as file:
             sql_script = file.read()
         cur.executescript(sql_script)
+
+        if me is not None:
+            print(f"First time setup on {_DATABASE}")
+            cur.execute("DELETE FROM ME_USER WHERE 1 = 1",)
+            conn.commit()
+            conn.execute("""
+                            INSERT INTO ME_USER (MU_USERNAME, MU_FIRSTNAME, MU_LASTNAME, MU_IMG)
+                            VALUES (?, ?, ?, ?)
+                            """,
+                         (me.username, me.firstname, me.lastname, me.profile_picture))
+            conn.commit()
+            ggb_core.ME = me
+
+        else:
+            res = cur.execute("""
+                              SELECT MU_USERNAME, MU_FIRSTNAME, MU_LASTNAME, MU_IMG
+                              FROM ME_USER""")
+            me_res = res.fetchone()
+
+            if me_res is None:
+                print("Please initialize database with ggb init <username> <firstname> <lastname> <profile_picture>")
+                return False
+            ggb_core.ME = Contact(*me_res)
+        return True
+
 
 def ggb_create_contact(contact: Contact) -> Result:
     with  sqlite3.connect(_DATABASE) as conn:
@@ -151,35 +184,3 @@ def ggb_set_message(contact: Contact, message: ChatMessage):
         INSERT INTO MESSAGES (ME_TEXT, ME_SENT_AT, ME_SENDER, ME_CHAT)
         VALUES (?, ?, ?, ?)
                 """, (message.content, message.timestamp, message.sender, ch))
-
-def do_stuff():
-    init()
-    dn = "daveman"
-    pn = "somelink"
-    mn = "t0bsen"
-    d = Contact(username=dn, firstname="david", lastname="ger", profile_picture="")
-    p = Contact(username=pn, firstname="paul", lastname="fro", profile_picture="")
-    ggb_create_contact(d)
-    ggb_create_chat(d)
-    ggb_create_contact(p)
-    ggb_create_chat(p)
-    ggb_set_message(d, ChatMessage(dn, "Hallo T0bsen!", datetime.datetime.now()))
-    sleep(1)
-    ggb_set_message(d, ChatMessage(mn, "Hallo Daveman!", datetime.datetime.now()))
-    sleep(1)
-    ggb_set_message(p, ChatMessage(pn, "Hallo somelink!", datetime.datetime.now()))
-    sleep(1)
-    ggb_set_message(d, ChatMessage(dn, "Wie gehts", datetime.datetime.now()))
-    sleep(1)
-    ggb_set_message(p, ChatMessage(mn, "Hallo tobi", datetime.datetime.now()))
-
-    ch = [ggb_load_chat(d), ggb_load_chat(p)]
-
-    for c in ch:
-        print(f"Printing Chat with {c.partner.firstname} {c.partner.lastname} aka {c.partner.username}")
-        c.messages.sort(key=lambda me: me.timestamp)
-
-        for m in c.messages:
-            print(f"[{m.timestamp}] -> {m.sender}: {m.content}")
-
-# do_stuff()

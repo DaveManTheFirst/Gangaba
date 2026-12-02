@@ -33,6 +33,7 @@ class VisualContact:
             pil_img = Image.open(BytesIO(img_bytes)).resize((32, 32), Image.Resampling.LANCZOS)
             self.image = ImageTk.PhotoImage(pil_img)
         except (PIL.UnidentifiedImageError, OSError, ValueError):
+            print("Error: PIL.UnidentifiedImageError.")
             self.image = default_img
         except binascii.Error:
             print("Error: decoded invalid base64 string.")
