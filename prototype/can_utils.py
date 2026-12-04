@@ -69,17 +69,16 @@ def distance_between_coordinates(cord1, cord2) -> float:
     return np.linalg.norm(cord1 - cord2)
 
 # Is there a reason for the return type being Result[T] instead of T?
-def split_hyperrectangle(hyperrectangle: tuple[np.ndarray, np.ndarray], rng_seed = None) -> Result[tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]]:
+def split_hyperrectangle(hyperrectangle: tuple[np.ndarray, np.ndarray], split_count: int) -> Result[tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]]:
     """
         Returns two halves of a hyperrectangle
         :param hyperrectangle: the hyperrectangle
-        :param rng_seed: the random number generator seed, default is None
+        :param split_count: determines the direction of the split
         """
     ul, lr = hyperrectangle[0], hyperrectangle[1]
     # choose a random axis, TODO: we could test if this makes any noticeable difference
-    if rng_seed is not None:
-        random.seed(rng_seed)
-    axis = random.randint(0, ul.shape[0] - 1)
+
+    axis = split_count % ul.shape[0]
     dist = abs(lr[axis] - ul[axis]) / 2
 
     v = np.zeros(ul.shape)
@@ -139,6 +138,9 @@ def border_hyperrectangle(h1: tuple[np.ndarray, np.ndarray], h2: tuple[np.ndarra
 def get_closest_neighbor(coord: np.ndarray, ctx: CAN_Context) -> Result[CAN_Neighbor]:
     closest: CAN_Neighbor | None = None
     closest_d = math.inf
+
+    surfaces = []
+
 
     for neighbor in ctx.neighbors:
         m = (neighbor.coords[1] - neighbor.coords[0]) / 2 + neighbor.coords[0]

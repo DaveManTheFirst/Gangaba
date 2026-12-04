@@ -75,6 +75,7 @@ class CAN_Context:
             ks_lr: np.ndarray,
             address: str,
             extensions: list[CAN_Extension],
+            split_count: int = 0,
             neighbors: list[CAN_Neighbor] = [],
     ):
         self.ks_dim = ks_dim
@@ -82,6 +83,7 @@ class CAN_Context:
         self.ks_lr = ks_lr
         self.neighbors = neighbors
         self.address = address
+        self.split_count = split_count
         self.extensions: list[CAN_Extension] = extensions
 
 class CAN_Node:

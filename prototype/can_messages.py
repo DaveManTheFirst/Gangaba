@@ -4,7 +4,7 @@ import numpy as np
 from dataclasses import dataclass
 
 from can_types import CAN_Neighbor, CAN_Extension, CAN_Message, CAN_Context, CAN_EXT_HANDLED
-from can_config import CAN_VIZ, CAN_VIZ_IP, CAN_UDP_PORT
+from can_config import CAN_VIZ, CAN_VIZ_IP, CAN_UDP_PORT, CAN_KEY_BITS
 from result import Result, ERR_BAD_REQUEST_TYPE, FAILURE, BAD_REQUEST_RESULT, ok, err
 
 @dataclass
@@ -119,9 +119,9 @@ def rec_request(data, ctx: can_core.CAN_Context) -> Result[None | OutgoingMessag
 
     return err(ERR_BAD_REQUEST_TYPE)
 
-def handle_join_request(position, addr, ctx: can_core.CAN_Context) -> Result:
+def handle_join_request(position, addr, ctx: CAN_Context) -> Result:
     print("Handling join request")
-    ret = can_utils.get_coordinates(position, can_core.CAN_KEY_BITS, ctx.ks_dim)
+    ret = can_utils.get_coordinates(position, CAN_KEY_BITS, ctx.ks_dim)
 
     if ret.is_faulty():
         return FAILURE
@@ -133,7 +133,8 @@ def handle_join_request(position, addr, ctx: can_core.CAN_Context) -> Result:
         return BAD_REQUEST_RESULT
 
     # split the hyperrectangle into two halves
-    r = can_utils.split_hyperrectangle((ctx.ks_ul, ctx.ks_lr))
+    r = can_utils.split_hyperrectangle((ctx.ks_ul, ctx.ks_lr), ctx.split_count)
+    ctx.split_count += 1
 
     if not r.success or r.return_value is None:
         return FAILURE
@@ -164,6 +165,7 @@ def handle_join_request(position, addr, ctx: can_core.CAN_Context) -> Result:
         "neighbors": [n.to_dict() for n in ctx.neighbors],
         "giver": can_core.CAN_Neighbor(own_half, ctx.address).to_dict(),
         "extensions": extensions,
+        "split_count": ctx.split_count,
     })
 
     socket_handling.sock_tcp_clt_write(addr, can_core.CAN_TCP_PORT, resp)
@@ -206,6 +208,8 @@ def handle_join_response(d, ip: str, ext: list[CAN_Extension]) -> Result[JoinRes
 
     ctx = can_core.CAN_Context(ul.shape[0], ul, lr, ip, ext)
     ctx.neighbors = neighbors
+
+    ctx.split_count = d["split_count"]
 
     # join event on extensions
     for ext in ctx.extensions:
