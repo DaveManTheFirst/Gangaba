@@ -3,7 +3,6 @@ import numpy as np
 
 from dataclasses import dataclass
 
-import can_utils, can_core, socket_handling
 from can_types import CAN_Neighbor, CAN_Extension, CAN_Message, CAN_Context, CAN_EXT_HANDLED
 from can_config import CAN_VIZ, CAN_VIZ_IP, CAN_UDP_PORT
 from result import Result, ERR_BAD_REQUEST_TYPE, FAILURE, BAD_REQUEST_RESULT, ok, err
@@ -18,6 +17,8 @@ class JoinResponse:
     giver: CAN_Neighbor
     neighbors: list[CAN_Neighbor]
     ctx: can_core.CAN_Context
+
+import can_utils, can_core, socket_handling
 
 # Message Types
 CAN_JOIN_REQUEST = 1
@@ -198,6 +199,7 @@ def handle_join_response(d, ip: str, ext: list[CAN_Extension]) -> Result[JoinRes
 
     neighbors = [giver]
     n_list = [can_core.CAN_Neighbor.from_dict(ng) for ng in d["neighbors"]]
+    to_inform = neighbors + n_list
     for n in n_list:
         if can_utils.border_hyperrectangle(cords, n.coords):
             neighbors.append(n)
@@ -212,4 +214,4 @@ def handle_join_response(d, ip: str, ext: list[CAN_Extension]) -> Result[JoinRes
             return FAILURE
 
     print("New coords: {}, {}".format(ctx.ks_ul, ctx.ks_lr))
-    return ok(JoinResponse(giver, neighbors, ctx))
+    return ok(JoinResponse(giver, to_inform, ctx))

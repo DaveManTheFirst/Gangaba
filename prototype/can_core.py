@@ -11,7 +11,7 @@ import socket_handling
 import can_messages
 from can_messages import OutgoingMessage
 from can_types import CAN_Context, CAN_Node, CAN_Neighbor, CAN_ThreadInfo, CAN_Extension
-from can_config import CAN_IP, CAN_TCP_PORT, CAN_UDP_PORT, CAN_MSG_LEN, CAN_KEY_BITS, CAN_KEY_DIM, CAN_VIZ_IP, CAN_VIZ
+from can_config import CAN_IP, CAN_TCP_PORT, CAN_UDP_PORT, CAN_MSG_LEN, CAN_KEY_BITS, CAN_KEY_DIM
 
 # Maybe rework this into CAN, CAN_Context, CAN_Node, CAN_Neighbor
 
@@ -125,8 +125,8 @@ def can_join(known_peers: list[str], ext: list[CAN_Extension], rng_seed = None) 
 
     me = CAN_Neighbor((resp.ctx.ks_ul, resp.ctx.ks_lr), resp.ctx.address)
 
+    message = can_messages.gen_new_neighbor_notification(me, giver)
     for n in resp.neighbors:
-        message = can_messages.gen_new_neighbor_notification(me, giver)
         udp_sock.sendto(message, (n.ip, CAN_UDP_PORT))
 
     socket_handling.sock_close(udp_sock)
