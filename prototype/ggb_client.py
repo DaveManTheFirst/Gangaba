@@ -1,5 +1,4 @@
 import binascii
-import datetime
 from typing import Callable
 
 import PIL

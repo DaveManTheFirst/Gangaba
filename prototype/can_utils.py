@@ -4,10 +4,11 @@ import random
 import math
 import numpy as np
 
-import can
+from can_types import CAN_Neighbor, CAN_Context
+from can_config import CAN_KEY_BITS
 from result import Result, ok, err, ERR_SEED_UNEXPECTED_TYPE, FAILURE
 
-BITS_TEST = 16
+BITS_TEST = CAN_KEY_BITS
 BYTES_TEST = int(BITS_TEST / 8)
 
 def gen_hash(seed: int | str, hl: int) -> Result[bytes]:
@@ -135,8 +136,8 @@ def border_hyperrectangle(h1: tuple[np.ndarray, np.ndarray], h2: tuple[np.ndarra
 
     return True
 
-def get_closest_neighbor(coord: np.ndarray, ctx: can.CAN_Context) -> Result[can.CAN_Neighbor]:
-    closest: can.CAN_Neighbor | None = None
+def get_closest_neighbor(coord: np.ndarray, ctx: CAN_Context) -> Result[CAN_Neighbor]:
+    closest: CAN_Neighbor | None = None
     closest_d = math.inf
 
     for neighbor in ctx.neighbors:

@@ -4,10 +4,14 @@ from dataclasses import dataclass
 from threading import Thread
 from typing import Callable
 
-import socket_handling, bson
+import numpy as np
 
-from can import CAN_Node, can_route, CAN_TCP_PORT, CAN_Extension, CAN_Message
-from can import CAN_ThreadInfo, CAN_EXT_HANDLED, CAN_EXT_UNKNOWN
+import socket_handling, bson, json
+import can_utils
+
+import can_core
+from can_types import CAN_Extension, CAN_ThreadInfo, CAN_EXT_HANDLED, CAN_EXT_UNKNOWN, CAN_Node, CAN_Message
+from can_config import CAN_TCP_PORT, CAN_KEY_BITS, CAN_KEY_DIM
 from result import FAILURE
 
 from result import ok, Result
@@ -29,6 +33,21 @@ class CAN_Subscriber:
     topic: str
     addr: str
     active: bool
+
+    def to_dict(self) -> dict:
+        return {
+            "topic": self.topic,
+            "addr": self.addr,
+            "active": self.active,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> CAN_Subscriber:
+        return cls(
+            data["topic"],
+            data["addr"],
+            data["active"],
+        )
 
 
 class CAN_PubSub:
@@ -82,12 +101,25 @@ def on_recv(pub_sub: CAN_PubSub, msg: CAN_Message) -> Result[int]:
     return ok(CAN_EXT_UNKNOWN)
 
 
-def on_join(pub_sub: CAN_PubSub):
-    pass
+def on_join(pub_sub: CAN_PubSub, data: str) -> Result:
+    data: list[dict] = json.loads(data)
+    for d in data:
+        pub_sub.subscribers.append(CAN_Subscriber.from_dict(d))
+    return ok()
 
 
-def on_new_neighbor(pub_sub: CAN_PubSub):
-    pass
+def on_new_neighbor(pub_sub: CAN_PubSub, zone: tuple[np.ndarray, np.ndarray]) -> Result[str]:
+    entries_to_send: list[dict] = []
+    for subscriber in pub_sub.subscribers:
+        res = can_utils.get_coordinates(subscriber.topic, CAN_KEY_BITS, CAN_KEY_DIM)
+        if res.is_faulty():
+            return FAILURE
+        coords = res.return_value
+        assert coords is not None
+        if can_utils.contained_in_hyperrectangle(coords, zone):
+            entries_to_send.append(subscriber.to_dict())
+
+    return ok(json.dumps(entries_to_send))
 
 
 def on_leave(pub_sub: CAN_PubSub):
@@ -99,7 +131,7 @@ def can_pubsub_publish(pub_sub: CAN_PubSub, topic: str, payload: str):
     assert pub_sub.can is not None, "can_pubsub_publish: can is None"
 
     tcp_sock = socket_handling.sock_tcp_srv_create(pub_sub.can.ctx.address, CAN_TCP_PORT)
-    can_route(pub_sub.can, CAN_PUB, topic)
+    can_core.can_route(pub_sub.can, CAN_PUB, topic)
 
     conn, _ = tcp_sock.accept()
     tcp_message = bson.dumps({
@@ -156,9 +188,7 @@ def can_pubsub_subscribe(pub_sub: CAN_PubSub, topic: str, callback: Callable[[st
     sub = CAN_Subscription(topic, callback)
     pub_sub.subscribed.append(sub)
 
-    udp_sock = socket_handling.create_udp()
-    can_route(pub_sub.can, CAN_SUB, topic)
-    socket_handling.sock_close(udp_sock)
+    can_core.can_route(pub_sub.can, CAN_SUB, topic)
 
     # Thread already running
     if pub_sub.thread is not None:

@@ -4,8 +4,9 @@ from dataclasses import dataclass
 import datetime
 from typing import Callable
 
-from can import CAN_KEY_BITS
-import can_dht, can_pubsub
+from can_core import CAN_KEY_BITS
+import can_dht
+import can_pubsub
 from ggb_database import ggb_set_message, ggb_load_contact, ChatMessage, Contact, ggb_create_contact, ggb_create_chat
 from result import ERR_BAD_REQUEST, err, ok, Result
 

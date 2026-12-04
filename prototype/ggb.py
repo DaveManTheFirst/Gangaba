@@ -4,7 +4,7 @@ import shutil
 import sys
 import time
 
-import can
+import can_core
 import ggb_core
 import ggb_database
 from can_dht import CAN_Dht, can_dht_set, can_dht_get, can_dht_pop
@@ -42,11 +42,11 @@ def ggb_server():
     ext = [dht.can_extension, pubsub.can_extension]
 
     if sys.argv[2] == "new":
-        can.CAN_IP = "127.0.0.2"
-        can_ = can.can_new(2, ext)
+        can_core.CAN_IP = "127.0.0.2"
+        can_ = can_core.can_new(2, ext)
     else:
-        can.CAN_IP = sys.argv[2] # TODO: error handling
-        can_ = can.can_join(["127.0.0.2"], rng_seed=str(1337) + can.CAN_IP, ext=ext)
+        can_core.CAN_IP = sys.argv[2] # TODO: error handling
+        can_ = can_core.can_join(["127.0.0.2"], rng_seed=str(1337) + can_core.CAN_IP, ext=ext)
 
     import re
     set_reg = re.compile(r"^\[(?P<key>\w+)\]\s+=\s*\"(?P<value>.+)\"\s*$")
@@ -102,7 +102,7 @@ def ggb_server():
                 print("[{}] = {}".format(key, value))
 
     print("\nShutting down...")
-    can.can_leave(can_)
+    can_core.can_leave(can_)
 
 def ggb_client():
     db_path = _GGB_DEFAULT_PATH
@@ -122,8 +122,8 @@ def ggb_client():
     ext = [dht.can_extension, pubsub.can_extension]
 
     time.sleep(2)
-    can.CAN_IP = sys.argv[2]
-    can_ = can.can_join(["127.0.0.2"], rng_seed=str(1337) + can.CAN_IP, ext=ext)
+    can_core.CAN_IP = sys.argv[2]
+    can_ = can_core.can_join(["127.0.0.2"], rng_seed=str(1337) + can_core.CAN_IP, ext=ext)
 
     assert can_ is not None
     time.sleep(2)
@@ -135,7 +135,7 @@ def ggb_client():
     from ggb_client import start_client
     start_client()
     print("\nShutting down...")
-    can.can_leave(can_)
+    can_core.can_leave(can_)
 
 def ggb_test_server():
     print("?NO IMPL?")
@@ -164,28 +164,32 @@ GGB_ARG_CLIENT = "client"
 GGB_ARG_TEST_SERVER = "test-server"
 GGB_ARG_CLEANUP = "cleanup"
 
-_GGB_DEFAULT_PATH = "$HOME/.config/gangaba/"
+_GGB_DEFAULT_PATH = f"{os.getenv("HOME")}/.config/gangaba"
 _GGB_HELP_INIT = "ggb init <username> <firstname> <lastname> <profile_picture> [path/to/db=~/.config/gangaba]"
-_GGB_HELP_CLIENT = "ggb client <ip> <user_name> [path/to/db=~/.config/gangaba/]"
-_GGB_HELP_SERVER = "ggb server new/<ip>"
-_GGB_HELP_CLEANUP = "ggb cleanup [path/to/db=~/.config/gangaba/]"
+_GGB_HELP_CLIENT = "ggb client <ip> <user_name> [path/to/db=~/.config/gangaba]"
+_GGB_HELP_SERVER = "ggb server [new | <ip>]"
+_GGB_HELP_CLEANUP = "ggb cleanup [path/to/db=~/.config/gangaba]"
+
+def usage():
+    print("Usage:")
+    print(_GGB_HELP_INIT)
+    print(_GGB_HELP_CLIENT)
+    print(_GGB_HELP_SERVER)
+    print(_GGB_HELP_CLIENT)
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage:")
-        print(_GGB_HELP_INIT)
-        print(_GGB_HELP_CLIENT)
-        print(_GGB_HELP_SERVER)
-        print(_GGB_HELP_CLIENT)
         exit(0)
 
     if sys.argv[1] == GGB_ARG_INIT:
         ggb_init()
-    if sys.argv[1] == GGB_ARG_SERVER:
+    elif sys.argv[1] == GGB_ARG_SERVER:
         ggb_server()
-    if sys.argv[1] == GGB_ARG_CLIENT:
+    elif sys.argv[1] == GGB_ARG_CLIENT:
         ggb_client()
-    if sys.argv[1] == GGB_ARG_TEST_SERVER:
+    elif sys.argv[1] == GGB_ARG_TEST_SERVER:
         ggb_test_server()
-    if sys.argv[1] == GGB_ARG_CLEANUP:
+    elif sys.argv[1] == GGB_ARG_CLEANUP:
         ggb_cleanup()
+    else:
+        usage()
