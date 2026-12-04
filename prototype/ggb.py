@@ -46,7 +46,7 @@ def ggb_server():
         can_ = can_core.can_new(2, ext)
     else:
         can_core.CAN_IP = sys.argv[2] # TODO: error handling
-        can_ = can_core.can_join(["127.0.0.2"], rng_seed=str(1337) + can_core.CAN_IP, ext=ext)
+        can_ = can_core.can_join(["127.0.0.2"], ext=ext)
 
     import re
     set_reg = re.compile(r"^\[(?P<key>\w+)\]\s+=\s*\"(?P<value>.+)\"\s*$")
@@ -123,7 +123,7 @@ def ggb_client():
 
     time.sleep(2)
     can_core.CAN_IP = sys.argv[2]
-    can_ = can_core.can_join(["127.0.0.2"], rng_seed=str(1337) + can_core.CAN_IP, ext=ext)
+    can_ = can_core.can_join(["127.0.0.2"], ext=ext)
 
     assert can_ is not None
     time.sleep(2)
