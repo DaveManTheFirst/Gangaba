@@ -23,8 +23,9 @@ class CAN_Extension:
     impl: Any
     on_recv_fn: Callable[[Any, CAN_Message], Result[int]]
     on_join_fn: Callable[[Any, str], Result]
-    on_new_neighbor_fn: Callable[[Any, tuple[np.ndarray, np.ndarray]], Result[str]]
-    on_leave_fn: Callable[[Any], None]
+    on_neighbor_join_fn: Callable[[Any, tuple[np.ndarray, np.ndarray]], Result[str]]
+    on_leave_fn: Callable[[Any], Result[str]]
+    on_neighbor_leave_fn: Callable[[Any, str], Result]
 
     def on_recv(self, msg: CAN_Message) -> Result[int]:
         return self.on_recv_fn(self.impl, msg)
@@ -32,11 +33,14 @@ class CAN_Extension:
     def on_join(self, data: str) -> Result:
         return self.on_join_fn(self.impl, data)
 
-    def on_new_neighbor(self, zone: tuple[np.ndarray, np.ndarray]) -> Result[str]:
-        return self.on_new_neighbor_fn(self.impl, zone)
+    def on_neighbor_join(self, zone: tuple[np.ndarray, np.ndarray]) -> Result[str]:
+        return self.on_neighbor_join_fn(self.impl, zone)
 
-    def on_leave(self):
+    def on_leave(self) -> Result[str]:
         return self.on_leave_fn(self.impl)
+
+    def on_neighbor_leave(self, data: str) -> Result:
+        return self.on_neighbor_leave_fn(self.impl, data)
 
 @dataclass
 class CAN_ThreadInfo:
@@ -45,12 +49,12 @@ class CAN_ThreadInfo:
 
 @dataclass
 class CAN_Neighbor:
-    coords: tuple[np.ndarray, np.ndarray]
+    zone: tuple[np.ndarray, np.ndarray]
     ip: str
 
     def to_dict(self) -> dict:
         return {
-            "coords": [a.tolist() for a in self.coords],
+            "zone": [a.tolist() for a in self.zone],
             "ip": self.ip
         }
 
@@ -58,9 +62,9 @@ class CAN_Neighbor:
     def from_dict(cls, data: dict) -> CAN_Neighbor:
         return cls(
             ip=data["ip"],
-            coords=tuple(
+            zone=tuple(
                 np.asarray(cord, dtype=np.float64)
-                for cord in data["coords"]
+                for cord in data["zone"]
             )
         )
 

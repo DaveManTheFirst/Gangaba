@@ -7,6 +7,7 @@ import bson
 
 import numpy as np
 
+import can_utils
 import socket_handling
 import can_messages
 from can_messages import OutgoingMessage
@@ -151,11 +152,37 @@ def can_leave(can: CAN_Node):
     # TODO: this is only for closing the socket correctly, CAN stuff is not handled at all!!
     # signal thread via pipe that it should finish
     os.close(can.thread_info.stop_write_fd)
+    can.thread.join() # this could lead to lost UDP packages but anyway
+
+    if len(can.ctx.neighbors) == 0:
+        print("The last one standing falls!")
+        return
+
+    extensions: dict[str, str] = {}
 
     for ext in can.ctx.extensions:
-        ext.on_leave()
+        res = ext.on_leave()
+        assert not res.is_faulty(), "whyyy"
+        extensions[ext.name] = res.unwrap()
 
-    can.thread.join()
+    res = can_utils.find_neighbor_for_merge(can.ctx)
+    assert not res.is_faulty(), "please be true"
+    neighbor = res.unwrap()
+
+    request = can_messages.gen_merge_request(CAN_Neighbor((can.ctx.ks_ul, can.ctx.ks_lr), can.ctx.address))
+    tcp_sock = socket_handling.sock_tcp_srv_create(can.ctx.address, CAN_TCP_PORT)
+    udp_sock = socket_handling.create_udp()
+    udp_sock.sendto(request, (neighbor.ip, CAN_UDP_PORT))
+    socket_handling.sock_close(udp_sock)
+
+    message = bson.dumps({
+        "neighbors": [ n.to_dict() for n in can.ctx.neighbors ],
+        "extensions": extensions
+    })
+    conn, _ = tcp_sock.accept()
+    socket_handling.sock_tcp_write(conn, message)
+    socket_handling.sock_close(tcp_sock, conn)
+
 
 def can_route(can: CAN_Node, type_: int, can_addr: int | str, payload: str = ""):
     msg = bson.dumps({

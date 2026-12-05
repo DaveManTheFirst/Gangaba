@@ -62,8 +62,9 @@ class CAN_PubSub:
             self,
             on_recv_fn=on_recv,
             on_join_fn=on_join,
-            on_new_neighbor_fn=on_new_neighbor,
-            on_leave_fn=on_leave
+            on_neighbor_join_fn=on_neighbor_join,
+            on_leave_fn=on_leave,
+            on_neighbor_leave_fn=on_neighbor_leave,
         )
 
 def on_recv(pub_sub: CAN_PubSub, msg: CAN_Message) -> Result[int]:
@@ -108,7 +109,7 @@ def on_join(pub_sub: CAN_PubSub, data: str) -> Result:
     return ok()
 
 
-def on_new_neighbor(pub_sub: CAN_PubSub, zone: tuple[np.ndarray, np.ndarray]) -> Result[str]:
+def on_neighbor_join(pub_sub: CAN_PubSub, zone: tuple[np.ndarray, np.ndarray]) -> Result[str]:
     entries_to_send: list[dict] = []
     for subscriber in pub_sub.subscribers:
         res = can_utils.get_coordinates(subscriber.topic, CAN_KEY_BITS, CAN_KEY_DIM)
@@ -122,10 +123,14 @@ def on_new_neighbor(pub_sub: CAN_PubSub, zone: tuple[np.ndarray, np.ndarray]) ->
     return ok(json.dumps(entries_to_send))
 
 
-def on_leave(pub_sub: CAN_PubSub):
+def on_leave(pub_sub: CAN_PubSub) -> Result[str]:
     if pub_sub.thread is not None:
         os.close(pub_sub.thread_info.stop_write_fd)
         pub_sub.thread.join()
+    return ok("")
+
+def on_neighbor_leave(pub_sub: CAN_PubSub, data: str) -> Result:
+    return ok()
 
 def can_pubsub_publish(pub_sub: CAN_PubSub, topic: str, payload: str):
     assert pub_sub.can is not None, "can_pubsub_publish: can is None"

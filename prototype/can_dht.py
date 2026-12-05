@@ -21,8 +21,9 @@ class CAN_Dht:
             self,
             on_recv_fn=on_recv,
             on_join_fn=on_join,
-            on_new_neighbor_fn=on_new_neighbor,
-            on_leave_fn=on_leave
+            on_neighbor_join_fn=on_neighbor_join,
+            on_leave_fn=on_leave,
+            on_neighbor_leave_fn=on_neighbor_leave,
         )
 
 def on_recv(dht: CAN_Dht, msg: CAN_Message) -> Result[int]:
@@ -58,7 +59,7 @@ def on_join(dht: CAN_Dht, data: str) -> Result:
         dht.ht[str(key)] = value
     return ok()
 
-def on_new_neighbor(dht: CAN_Dht, zone: tuple[np.ndarray, np.ndarray]) -> Result[str]:
+def on_neighbor_join(dht: CAN_Dht, zone: tuple[np.ndarray, np.ndarray]) -> Result[str]:
     data_to_transfer: dict[str, str] = {}
     for (key, value) in dht.ht.items():
         res = can_utils.get_coordinates(key, CAN_KEY_BITS, CAN_KEY_DIM)
@@ -71,8 +72,11 @@ def on_new_neighbor(dht: CAN_Dht, zone: tuple[np.ndarray, np.ndarray]) -> Result
 
     return ok(json.dumps(data_to_transfer))
 
-def on_leave(dht: CAN_Dht):
-    pass
+def on_leave(dht: CAN_Dht) -> Result[str]:
+    return ok("")
+
+def on_neighbor_leave(dht: CAN_Dht, data: str) -> Result:
+    return ok()
 
 def can_dht_set(dht: CAN_Dht, key: int | str, value: str):
     assert dht.can is not None, "can_dht_set: can is None"

@@ -42,7 +42,7 @@ def rec_req(data: bytes):
         return False
 
     c1 = d["cords"]
-    c2 = CAN_Neighbor.from_dict(d["giver"]).coords
+    c2 = CAN_Neighbor.from_dict(d["giver"]).zone
 
     n1 = Dht_Node(c1[0], c1[1])
     n2 = Dht_Node(c2[0], c2[1])

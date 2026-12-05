@@ -136,14 +136,15 @@ def border_hyperrectangle(h1: tuple[np.ndarray, np.ndarray], h2: tuple[np.ndarra
     return True
 
 def get_closest_neighbor(coord: np.ndarray, ctx: CAN_Context) -> Result[CAN_Neighbor]:
+    for neighbor in ctx.neighbors:
+        if contained_in_hyperrectangle(coord, neighbor.zone):
+            return ok(neighbor)
+
     closest: CAN_Neighbor | None = None
     closest_d = math.inf
 
-    surfaces = []
-
-
     for neighbor in ctx.neighbors:
-        m = (neighbor.coords[1] - neighbor.coords[0]) / 2 + neighbor.coords[0]
+        m = (neighbor.zone[1] - neighbor.zone[0]) / 2 + neighbor.zone[0]
         d = distance_between_coordinates(m, coord)
         if d < closest_d:
             closest_d = d
@@ -154,3 +155,29 @@ def get_closest_neighbor(coord: np.ndarray, ctx: CAN_Context) -> Result[CAN_Neig
         return FAILURE
 
     return ok(closest)
+
+def find_neighbor_for_merge(ctx: CAN_Context) -> Result[CAN_Neighbor]:
+    smallest_mergeable: CAN_Neighbor | None = None
+    smallest_v = math.inf
+
+    for neighbor in ctx.neighbors:
+        if are_zones_mergeable((ctx.ks_ul, ctx.ks_lr), neighbor.zone):
+            volume = np.prod(neighbor.zone[1] - neighbor.zone[0])
+            if volume < smallest_v:
+                smallest_v = volume
+                smallest_mergeable = neighbor
+
+    if not smallest_mergeable:
+        return FAILURE # we assume for now that this will not happen, but it is likely
+
+    return ok(smallest_mergeable)
+
+def are_zones_mergeable(z1: tuple[np.ndarray, np.ndarray], z2: tuple[np.ndarray, np.ndarray]) -> bool:
+    z1_ul, z1_lr = z1[0], z1[1]
+    z2_ul, z2_lr = z2[0], z2[1]
+    assert z1_ul.shape == z1_lr.shape == z2_ul.shape == z2_lr.shape, "shapes do not match"
+
+    for i in range(z1_ul.shape[0]):
+        if z1_ul[i] == z2_ul[i] and z1_lr[i] == z2_lr[i]:
+            return True
+    return False
