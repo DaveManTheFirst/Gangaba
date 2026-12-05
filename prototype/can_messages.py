@@ -263,7 +263,7 @@ def handle_join_response(d, ip: str, ext: list[CAN_Extension]) -> Result[JoinRes
     return ok(JoinResponse(giver, to_inform, ctx))
 
 def handle_merge_request(ctx: CAN_Context, from_: CAN_Neighbor, neighbors: list[CAN_Neighbor], extensions: dict[str, str]) -> Result:
-    assert can_utils.are_zones_mergeable((ctx.ks_ul, ctx.ks_lr), from_.zone), "requested neighbor's zone not mergeable with own one"
+    assert can_utils.are_zones_mergeable((ctx.ks_ul, ctx.ks_lr), from_.zone, ctx.split_count), "requested neighbor's zone not mergeable with own one"
 
     # simple but effective
     # this assumes mergeability as upper assert suggests
