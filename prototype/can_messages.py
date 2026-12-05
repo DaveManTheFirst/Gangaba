@@ -272,6 +272,8 @@ def handle_merge_request(ctx: CAN_Context, from_: CAN_Neighbor, neighbors: list[
     else:
         ctx.ks_ul = from_.zone[0]
 
+    ctx.split_count -= 1
+
     ctx.neighbors = [ n for n in neighbors if n.ip != from_.ip ]
     update_neighbors(ctx, neighbors)
 

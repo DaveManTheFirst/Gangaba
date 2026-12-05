@@ -34,14 +34,14 @@ def rec_req(data: bytes):
         return False
     if not d["type"] == CAN_JOIN_RESPONSE:
         return False
-    if not d.__contains__("cords"):
+    if not d.__contains__("zone"):
         return False
     if not d.__contains__("neighbors"):
         return False
     if not d.__contains__("giver"):
         return False
 
-    c1 = d["cords"]
+    c1 = d["zone"]
     c2 = CAN_Neighbor.from_dict(d["giver"]).zone
 
     n1 = Dht_Node(c1[0], c1[1])
