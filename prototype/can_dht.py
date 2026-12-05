@@ -73,9 +73,13 @@ def on_neighbor_join(dht: CAN_Dht, zone: tuple[np.ndarray, np.ndarray]) -> Resul
     return ok(json.dumps(data_to_transfer))
 
 def on_leave(dht: CAN_Dht) -> Result[str]:
-    return ok("")
+    return ok(json.dumps(dht.ht))
 
 def on_neighbor_leave(dht: CAN_Dht, data: str) -> Result:
+    new_entries = json.loads(data)
+    for (key, value) in new_entries.items():
+        dht.ht[str(key)] = value
+
     return ok()
 
 def can_dht_set(dht: CAN_Dht, key: int | str, value: str):

@@ -112,6 +112,8 @@ def rec_request(data, ctx: can_core.CAN_Context) -> Result[None | OutgoingMessag
         ctx.neighbors = [ n for n in ctx.neighbors if n.ip not in [ left.ip, merged.ip ] ]
         ctx.neighbors.append(merged)
 
+        return ok()
+
     if not d.__contains__("can_addr"):
         # TODO: if we want some logging or error handling
         return BAD_REQUEST_RESULT

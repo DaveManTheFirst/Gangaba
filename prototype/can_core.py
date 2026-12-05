@@ -149,7 +149,12 @@ def can_join(known_peers: list[str], ext: list[CAN_Extension], rng_seed = None) 
     return can
 
 def can_leave(can: CAN_Node):
-    # TODO: this is only for closing the socket correctly, CAN stuff is not handled at all!!
+    extensions: dict[str, str] = {}
+    for ext in can.ctx.extensions:
+        res = ext.on_leave()
+        assert not res.is_faulty(), "whyyy"
+        extensions[ext.name] = res.unwrap()
+
     # signal thread via pipe that it should finish
     os.close(can.thread_info.stop_write_fd)
     can.thread.join() # this could lead to lost UDP packages but anyway
@@ -157,13 +162,6 @@ def can_leave(can: CAN_Node):
     if len(can.ctx.neighbors) == 0:
         print("The last one standing falls!")
         return
-
-    extensions: dict[str, str] = {}
-
-    for ext in can.ctx.extensions:
-        res = ext.on_leave()
-        assert not res.is_faulty(), "whyyy"
-        extensions[ext.name] = res.unwrap()
 
     res = can_utils.find_neighbor_for_merge(can.ctx)
     assert not res.is_faulty(), "please be true"
