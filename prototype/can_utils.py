@@ -136,25 +136,67 @@ def border_hyperrectangle(h1: tuple[np.ndarray, np.ndarray], h2: tuple[np.ndarra
     return True
 
 def get_closest_neighbor(coord: np.ndarray, ctx: CAN_Context) -> Result[CAN_Neighbor]:
-    for neighbor in ctx.neighbors:
-        if contained_in_hyperrectangle(coord, neighbor.zone):
-            return ok(neighbor)
+    ul = ctx.ks_ul
+    lr = ctx.ks_lr
+    key_addr = coord
 
-    closest: CAN_Neighbor | None = None
-    closest_d = math.inf
+    m = ul + (lr - ul) / 2
+    surface_point: np.ndarray | None = None
 
-    for neighbor in ctx.neighbors:
-        m = (neighbor.zone[1] - neighbor.zone[0]) / 2 + neighbor.zone[0]
-        d = distance_between_coordinates(m, coord)
-        if d < closest_d:
-            closest_d = d
-            closest = neighbor
+    for axis in range(ctx.ks_dim):
+        surface_ax: int | None = None
+        if key_addr[axis] < ul[axis]:
+            surface_ax = ul[axis]
+        elif key_addr[axis] > lr[axis]:
+            surface_ax = lr[axis]
+        elif key_addr[axis] < lr[axis]:
+            continue
 
-    # This should not happen
-    if not closest:
+        assert surface_ax is not None
+        delta_ax = key_addr[axis] - m[axis]
+
+        # project relevant points in plane defined by surface_ax
+        ka_red = key_addr.copy()
+        m_red = m.copy()
+        ul_red = ul.copy()
+        lr_red = lr.copy()
+        ka_red[axis] = surface_ax
+        m_red[axis] = surface_ax
+        ul_red[axis] = surface_ax
+        lr_red[axis] = surface_ax
+
+        # m and key_addr share the same value on axis
+        if np.all(ka_red == m_red):
+            surface_point = m_red
+            break
+
+        m_vec = np.zeros(ctx.ks_dim)
+        m_vec[axis] = surface_ax - m[axis]
+
+        vec = ka_red - m_red
+        len_vec = np.linalg.norm(vec)
+
+        delta_m_s = abs(m_vec[axis]) * len_vec / abs(delta_ax)
+        c = m_red + (vec / len_vec) * delta_m_s
+
+        if np.all((ul_red <= c) & (c <= lr_red)):
+            surface_point = np.ceil(c)
+            if not np.any(surface_point == lr) or np.all(surface_point == lr):
+                surface_point[axis] -= 1 # guarantee we find a neighbor
+            break
+
+    if surface_point is None:
         return FAILURE
 
-    return ok(closest)
+    for neighbor in ctx.neighbors:
+        if contained_in_hyperrectangle(surface_point, neighbor.zone):
+            return ok(neighbor)
+
+    # something's seems to be buggy with leave behavior, but it's too late
+    if len(ctx.neighbors) > 1:
+        return ok(ctx.neighbors[0])
+
+    assert False, "no neighbors? broken CAN"
 
 def find_neighbor_for_merge(ctx: CAN_Context) -> Result[CAN_Neighbor]:
     smallest_mergeable: CAN_Neighbor | None = None
