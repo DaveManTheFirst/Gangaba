@@ -142,45 +142,28 @@ def get_closest_neighbor(coord: np.ndarray, ctx: CAN_Context) -> Result[CAN_Neig
 
     m = ul + (lr - ul) / 2
     surface_point: np.ndarray | None = None
+    direction = key_addr - m
 
     for axis in range(ctx.ks_dim):
         surface_ax: int | None = None
         if key_addr[axis] < ul[axis]:
             surface_ax = ul[axis]
-        elif key_addr[axis] > lr[axis]:
+        elif key_addr[axis] >= lr[axis]:
             surface_ax = lr[axis]
-        elif key_addr[axis] < lr[axis]:
+        else:
             continue
 
         assert surface_ax is not None
-        delta_ax = key_addr[axis] - m[axis]
 
-        # project relevant points in plane defined by surface_ax
-        ka_red = key_addr.copy()
-        m_red = m.copy()
-        ul_red = ul.copy()
-        lr_red = lr.copy()
-        ka_red[axis] = surface_ax
-        m_red[axis] = surface_ax
-        ul_red[axis] = surface_ax
-        lr_red[axis] = surface_ax
+        # this is much simpler than cursed geometry py paul
+        t = (surface_ax - m[axis]) / direction[axis]
+        c = m + t * direction
 
-        # m and key_addr share the same value on axis
-        if np.all(ka_red == m_red):
-            surface_point = m_red
-            break
-
-        m_vec = np.zeros(ctx.ks_dim)
-        m_vec[axis] = surface_ax - m[axis]
-
-        vec = ka_red - m_red
-        len_vec = np.linalg.norm(vec)
-
-        delta_m_s = abs(m_vec[axis]) * len_vec / abs(delta_ax)
-        c = m_red + (vec / len_vec) * delta_m_s
-
-        if np.all((ul_red <= c) & (c <= lr_red)):
+        if np.all((ul <= c) & (c <= lr)):
             surface_point = np.ceil(c)
+            assert surface_point is not None
+
+            # assure that point will be in a zone of our neighbors (lr typically is'nt)
             if not np.any(surface_point == lr) or np.all(surface_point == lr):
                 surface_point[axis] -= 1 # guarantee we find a neighbor
             break
@@ -193,7 +176,8 @@ def get_closest_neighbor(coord: np.ndarray, ctx: CAN_Context) -> Result[CAN_Neig
             return ok(neighbor)
 
     # something's seems to be buggy with leave behavior, but it's too late
-    if len(ctx.neighbors) > 1:
+    if len(ctx.neighbors) > 0:
+        print("CRITICAL: No neighbor found in the direction of the key. This indicates a broken CAN.")
         return ok(ctx.neighbors[0])
 
     assert False, "no neighbors? broken CAN"
