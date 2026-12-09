@@ -131,7 +131,7 @@ deactivate S
 @startuml can_class_simple
 !include theme.puml
 
-package CAN.Core {
+package Core {
     class CAN_Node {
         - adress: IpAddress
         - zone: CAN_Zone
@@ -152,7 +152,7 @@ package CAN.Core {
     }
 }
 
-package CAN.Extensions {
+package Extensions {
     class CAN_Dht {
         - hash_table: HashTable<int | string, string>
         + {static} init(): CAN_Dht
