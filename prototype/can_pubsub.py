@@ -232,4 +232,6 @@ def can_pubsub_subscribe(pub_sub: CAN_PubSub, topic: str, callback: Callable[[st
     pub_sub.thread = Thread(target=can_pubsub_thread, args=(pub_sub,))
     pub_sub.thread.start()
 
+    time.sleep(2)
+
     can_core.can_route(pub_sub.can, CAN_SUB, topic)

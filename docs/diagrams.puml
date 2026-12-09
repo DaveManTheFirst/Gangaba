@@ -21,9 +21,10 @@ struct CAN_Neighbor {
 interface CAN_Extension {
     + register_can(can: CAN_Node)
     + on_receive(message: CAN_Message)
-    + on_join()
-    + on_new_neighbor(neighbor: CAN_Neighbor)
-    + on_leave()
+    + on_join(data: string)
+    + on_new_neighbor(neighbor: CAN_Neighbor): string
+    + on_leave(): string
+    + on_neighbor_leave(data: string)
 }
 
 class CAN_Dht {
@@ -59,10 +60,12 @@ struct CAN_Message {
 
 enum CAN_MessageType {
     -- Core --
-    Join_Request
-    Join_Response
-    New_Neighbor
-    "..."
+    JoinRequest
+    JoinResponse
+    NewNeighbor
+    MergeRequest
+    NeighborMerged
+    ...
     -- Extensions --
     Dht_Get
     Dht_Pop
@@ -70,8 +73,9 @@ enum CAN_MessageType {
     ....
     PubSub_Publish
     PubSub_Subscribe
+    PubSub_SubLeave
     ....
-    "..."
+    ...
 }
 
 CAN_Node *-- "*" CAN_Neighbor
@@ -121,5 +125,54 @@ S <-> R: Response dependent on message_type
 deactivate R
 deactivate R
 deactivate S
+
+@enduml
+
+@startuml can_class_simple
+!include theme.puml
+
+package CAN.Core {
+    class CAN_Node {
+        - adress: IpAddress
+        - zone: CAN_Zone
+        - neighbors: List<CAN_Neighbor>
+        + {static} new(extensions: List<CAN_Extention>): CAN_Node
+        + {static} join(known_peers: List<IpAddress>, extensions: List<CAN_Extention>): CAN_Node
+        + leave()
+        + route(type: CAN_MessageType, can_address: int | string, payload: string)
+    }
+
+    interface CAN_Extension {
+        + register_can(can: CAN_Node)
+        + on_receive(message: CAN_Message)
+        + on_join(data: string)
+        + on_new_neighbor(neighbor: CAN_Neighbor): string
+        + on_leave(): string
+        + on_neighbor_leave(data: string)
+    }
+}
+
+package CAN.Extensions {
+    class CAN_Dht {
+        - hash_table: HashTable<int | string, string>
+        + {static} init(): CAN_Dht
+        + get(key: int | string): string
+        + pop(key: int | string): string
+        + set(key: int | string, value: string)
+    }
+
+    class CAN_PubSub {
+        - subscribtion: CAN_Subscription?
+        - subscribers: List<CAN_Subscriber>
+        + {static} init(): CAN_PubSub
+        + publish(topic: string, payload: string)
+        + subscribe(subscription: CAN_Subscription)
+    }
+}
+
+CAN_Node o-- CAN_Extension
+
+CAN_Extension <|-- CAN_Dht
+CAN_Extension <|-- CAN_PubSub
 
 @enduml
