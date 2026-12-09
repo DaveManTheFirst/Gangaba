@@ -139,10 +139,10 @@ def ggb_add_contact(username: str) -> Result[Contact]:
     if res.is_faulty():
         return res
 
-    if not ggb_create_contact(res.return_value).success:
+    if not ggb_create_contact(res.unwrap()).success:
         return err(ERR_BAD_REQUEST)
 
-    if not ggb_create_chat(res.return_value).success:
+    if not ggb_create_chat(res.unwrap()).success:
         return err(ERR_BAD_REQUEST)
 
     return res

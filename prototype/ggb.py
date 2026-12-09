@@ -3,6 +3,9 @@ import os
 import shutil
 import sys
 import time
+from io import BytesIO
+
+from PIL import Image
 
 import can_core
 import ggb_core
@@ -11,6 +14,8 @@ from can_dht import CAN_Dht, can_dht_set, can_dht_get, can_dht_pop
 from can_pubsub import CAN_PubSub, can_pubsub_publish, can_pubsub_subscribe
 from ggb_core import GGBContext, ggb_init_user
 from ggb_database import Contact, GGB_DATABASE_EXTENSION
+
+SERVER_NEW_IP = "127.0.0.2"
 
 def ggb_init():
     db_path = _GGB_DEFAULT_PATH
@@ -22,9 +27,14 @@ def ggb_init():
     if db_path[:-1] == "/":
         db_path = db_path[:-1]
 
-    os.path.exists(sys.argv[5])
-    with open(sys.argv[5], "rb") as image:
-        convert = base64.b64encode(image.read()).decode("ascii")
+    if not os.path.exists(sys.argv[5]):
+        print(f"Usage: {_GGB_HELP_INIT}")
+        return
+
+    image = Image.open("user.png").resize((32, 32), Image.Resampling.LANCZOS)
+    bytes_io = BytesIO()
+    image.save(bytes_io, "PNG")
+    convert = base64.b64encode(bytes_io.getvalue()).decode("ascii")
 
     ggb_database._DATABASE = db_path + f"/{sys.argv[2]}{GGB_DATABASE_EXTENSION}"
     ggb_database.ggb_db_init(Contact(username=sys.argv[2], firstname=sys.argv[3], lastname=sys.argv[4], profile_picture=convert))
@@ -42,11 +52,11 @@ def ggb_server():
     ext = [dht.can_extension, pubsub.can_extension]
 
     if sys.argv[2] == "new":
-        can_core.CAN_IP = "127.0.0.2"
+        can_core.CAN_IP = SERVER_NEW_IP
         can_ = can_core.can_new(2, ext)
     else:
         can_core.CAN_IP = sys.argv[2] # TODO: error handling
-        can_ = can_core.can_join(["127.0.0.2"], ext=ext)
+        can_ = can_core.can_join([SERVER_NEW_IP], ext=ext)
 
     import re
     set_reg = re.compile(r"^\[(?P<key>\w+)\]\s+=\s*\"(?P<value>.+)\"\s*$")
@@ -123,7 +133,7 @@ def ggb_client():
 
     time.sleep(2)
     can_core.CAN_IP = sys.argv[2]
-    can_ = can_core.can_join(["127.0.0.2"], ext=ext)
+    can_ = can_core.can_join([SERVER_NEW_IP], ext=ext)
 
     assert can_ is not None
     time.sleep(2)
