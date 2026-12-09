@@ -3,11 +3,16 @@ import select
 from dataclasses import dataclass
 from threading import Thread
 from typing import Callable
+import time
 
-import socket_handling, bson
+import numpy as np
 
-from can import CAN_Node, can_route, CAN_TCP_PORT, CAN_Extension, CAN_Message
-from can import CAN_ThreadInfo, CAN_EXT_HANDLED, CAN_EXT_UNKNOWN
+import socket_handling, bson, json
+import can_utils
+
+import can_core
+from can_types import CAN_Extension, CAN_ThreadInfo, CAN_EXT_HANDLED, CAN_EXT_UNKNOWN, CAN_Node, CAN_Message
+from can_config import CAN_TCP_PORT, CAN_KEY_BITS, CAN_KEY_DIM
 from result import FAILURE
 
 from result import ok, Result
@@ -16,7 +21,7 @@ PUB_SUB_TCP_PORT = CAN_TCP_PORT + 1
 
 CAN_PUB = 20
 CAN_SUB = 21
-
+CAN_SUB_LEAVE = 22
 
 @dataclass
 class CAN_Subscription:
@@ -29,6 +34,24 @@ class CAN_Subscriber:
     topic: str
     addr: str
     active: bool
+    pending_messages: list[dict]
+
+    def to_dict(self) -> dict:
+        return {
+            "topic": self.topic,
+            "addr": self.addr,
+            "active": self.active,
+            "pending": self.pending_messages,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> CAN_Subscriber:
+        return cls(
+            data["topic"],
+            data["addr"],
+            data["active"],
+            data["pending"],
+        )
 
 
 class CAN_PubSub:
@@ -43,8 +66,9 @@ class CAN_PubSub:
             self,
             on_recv_fn=on_recv,
             on_join_fn=on_join,
-            on_new_neighbor_fn=on_new_neighbor,
-            on_leave_fn=on_leave
+            on_neighbor_join_fn=on_neighbor_join,
+            on_leave_fn=on_leave,
+            on_neighbor_leave_fn=on_neighbor_leave,
         )
 
 def on_recv(pub_sub: CAN_PubSub, msg: CAN_Message) -> Result[int]:
@@ -53,53 +77,95 @@ def on_recv(pub_sub: CAN_PubSub, msg: CAN_Message) -> Result[int]:
 
     assert type(msg.can_addr) is str
 
+    print("Subscribers:", pub_sub.subscribers)
+
     if msg.type == CAN_SUB:
-        con = False
+        subscriber: CAN_Subscriber | None = None
         for sub in pub_sub.subscribers:
-            if sub.topic == msg.can_addr:
+            if sub.topic == msg.can_addr and sub.active == False:
                 sub.active = True
                 sub.addr = msg.from_
-                con = True
+                subscriber = sub
 
-        if not con:
-            sub = CAN_Subscriber(msg.can_addr, msg.from_, True)
+        if subscriber is None:
+            sub = CAN_Subscriber(msg.can_addr, msg.from_, True, [])
             pub_sub.subscribers.append(sub)
-            print("New subscription: {}".format(sub))
+            print("New subscriber: {}".format(sub))
+            subscriber = sub
+
+        assert subscriber is not None
+        if len(subscriber.pending_messages) > 0:
+            message = bson.dumps({ "messages": subscriber.pending_messages })
+            socket_handling.sock_tcp_clt_write(subscriber.addr, PUB_SUB_TCP_PORT, message)
 
         return ok(CAN_EXT_HANDLED)
 
     if msg.type == CAN_PUB:
         print("PUB: {}".format(msg))
         msg_bytes = socket_handling.sock_tcp_clt_read(msg.from_, CAN_TCP_PORT)
-
+        message = bson.loads(msg_bytes)
         for sub in pub_sub.subscribers:
-            # TODO: handle inactive case
             if sub.topic == msg.can_addr and sub.active:
-                socket_handling.sock_tcp_clt_write(sub.addr, PUB_SUB_TCP_PORT, msg_bytes)
+                socket_handling.sock_tcp_clt_write(sub.addr, PUB_SUB_TCP_PORT, bson.dumps({ "messages": [message] }))
+            else:
+                sub.pending_messages.append(message)
+
+        return ok(CAN_EXT_HANDLED)
+
+    if msg.type == CAN_SUB_LEAVE:
+        print("Got leave message:", msg)
+        for sub in pub_sub.subscribers:
+            if sub.addr == msg.from_ and sub.topic == msg.can_addr:
+                sub.active = False
+                print("Leaving Subscriber:", sub)
 
         return ok(CAN_EXT_HANDLED)
 
     return ok(CAN_EXT_UNKNOWN)
 
 
-def on_join(pub_sub: CAN_PubSub):
-    pass
+def on_join(pub_sub: CAN_PubSub, data: str) -> Result:
+    data: list[dict] = json.loads(data)
+    for d in data:
+        pub_sub.subscribers.append(CAN_Subscriber.from_dict(d))
+    return ok()
 
 
-def on_new_neighbor(pub_sub: CAN_PubSub):
-    pass
+def on_neighbor_join(pub_sub: CAN_PubSub, zone: tuple[np.ndarray, np.ndarray]) -> Result[str]:
+    entries_to_send: list[dict] = []
+    for subscriber in pub_sub.subscribers:
+        res = can_utils.get_coordinates(subscriber.topic, CAN_KEY_BITS, CAN_KEY_DIM)
+        if res.is_faulty():
+            return FAILURE
+        coords = res.unwrap()
+        if can_utils.contained_in_hyperrectangle(coords, zone):
+            entries_to_send.append(subscriber.to_dict())
+
+    return ok(json.dumps(entries_to_send))
 
 
-def on_leave(pub_sub: CAN_PubSub):
+def on_leave(pub_sub: CAN_PubSub) -> Result[str]:
+    assert pub_sub.can is not None, "can_pubsub_publish: can is None"
+
     if pub_sub.thread is not None:
         os.close(pub_sub.thread_info.stop_write_fd)
         pub_sub.thread.join()
+
+    for subscription in pub_sub.subscribed:
+        can_core.can_route(pub_sub.can, CAN_SUB_LEAVE, subscription.topic)
+
+
+    return ok(json.dumps([ s.to_dict() for s in pub_sub.subscribers ]))
+
+def on_neighbor_leave(pub_sub: CAN_PubSub, data: str) -> Result:
+    return on_join(pub_sub, data) # same process
+
 
 def can_pubsub_publish(pub_sub: CAN_PubSub, topic: str, payload: str):
     assert pub_sub.can is not None, "can_pubsub_publish: can is None"
 
     tcp_sock = socket_handling.sock_tcp_srv_create(pub_sub.can.ctx.address, CAN_TCP_PORT)
-    can_route(pub_sub.can, CAN_PUB, topic)
+    can_core.can_route(pub_sub.can, CAN_PUB, topic)
 
     conn, _ = tcp_sock.accept()
     tcp_message = bson.dumps({
@@ -133,10 +199,11 @@ def can_pubsub_thread(pub_sub: CAN_PubSub):
 
             with conn:
                 msg_bytes = socket_handling.sock_tcp_read(conn)
-                data = bson.loads(msg_bytes)
+                data: list[dict] = bson.loads(msg_bytes)["messages"]
 
-                topic = data["topic"]
-                payload = data["payload"]
+            for m in data:
+                topic = m["topic"]
+                payload = m["payload"]
 
                 for sub in pub_sub.subscribed:
                     if sub.topic == topic:
@@ -156,10 +223,6 @@ def can_pubsub_subscribe(pub_sub: CAN_PubSub, topic: str, callback: Callable[[st
     sub = CAN_Subscription(topic, callback)
     pub_sub.subscribed.append(sub)
 
-    udp_sock = socket_handling.create_udp()
-    can_route(pub_sub.can, CAN_SUB, topic)
-    socket_handling.sock_close(udp_sock)
-
     # Thread already running
     if pub_sub.thread is not None:
         return
@@ -168,3 +231,5 @@ def can_pubsub_subscribe(pub_sub: CAN_PubSub, topic: str, callback: Callable[[st
     pub_sub.thread_info = CAN_ThreadInfo(read, write)
     pub_sub.thread = Thread(target=can_pubsub_thread, args=(pub_sub,))
     pub_sub.thread.start()
+
+    can_core.can_route(pub_sub.can, CAN_SUB, topic)

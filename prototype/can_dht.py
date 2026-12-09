@@ -1,8 +1,12 @@
-import socket_handling, bson
+import numpy as np
 
-from can import CAN_Node, can_route, CAN_TCP_PORT, CAN_Extension, CAN_Message, CAN_EXT_HANDLED, CAN_EXT_UNKNOWN
+import socket_handling as socket_handling, bson, json
+import can_utils
+from can_types import CAN_Node, CAN_Extension, CAN_Message, CAN_EXT_HANDLED, CAN_EXT_UNKNOWN
+from can_config import CAN_TCP_PORT, CAN_KEY_DIM, CAN_KEY_BITS
+import can_core
 
-from result import ok, err, Result
+from result import ok, err, Result, FAILURE
 
 DHT_SET = 10
 DHT_GET = 11
@@ -17,8 +21,9 @@ class CAN_Dht:
             self,
             on_recv_fn=on_recv,
             on_join_fn=on_join,
-            on_new_neighbor_fn=on_new_neighbor,
-            on_leave_fn=on_leave
+            on_neighbor_join_fn=on_neighbor_join,
+            on_leave_fn=on_leave,
+            on_neighbor_leave_fn=on_neighbor_leave,
         )
 
 def on_recv(dht: CAN_Dht, msg: CAN_Message) -> Result[int]:
@@ -30,7 +35,7 @@ def on_recv(dht: CAN_Dht, msg: CAN_Message) -> Result[int]:
         if msg.can_addr in dht.ht:
             return_message = bson.dumps({
                 "result": "success",
-                "value": dht.ht[msg.can_addr] if msg.type == DHT_GET else dht.ht.pop(msg.can_addr),
+                "value": dht.ht[str(msg.can_addr)] if msg.type == DHT_GET else dht.ht.pop(str(msg.can_addr)),
             })
 
         socket_handling.sock_tcp_clt_write(msg.from_, CAN_TCP_PORT, return_message)
@@ -43,26 +48,46 @@ def on_recv(dht: CAN_Dht, msg: CAN_Message) -> Result[int]:
         if not "value" in message:
             return err("missing field: value")
 
-        dht.ht[msg.can_addr] = message["value"]
+        dht.ht[str(msg.can_addr)] = message["value"]
         return ok(CAN_EXT_HANDLED)
 
     return ok(CAN_EXT_UNKNOWN)
 
-def on_join(dht: CAN_Dht):
-    pass
+def on_join(dht: CAN_Dht, data: str) -> Result:
+    new_entries = json.loads(data)
+    for (key, value) in new_entries.items():
+        dht.ht[str(key)] = value
+    return ok()
 
-def on_new_neighbor(dht: CAN_Dht):
-    pass
+def on_neighbor_join(dht: CAN_Dht, zone: tuple[np.ndarray, np.ndarray]) -> Result[str]:
+    data_to_transfer: dict[str, str] = {}
+    for (key, value) in dht.ht.items():
+        res = can_utils.get_coordinates(key, CAN_KEY_BITS, CAN_KEY_DIM)
+        if res.is_faulty():
+            return FAILURE # this would be very bad
+        coord = res.return_value
+        assert coord is not None
+        if can_utils.contained_in_hyperrectangle(coord, zone):
+            data_to_transfer[str(key)] = value
 
-def on_leave(dht: CAN_Dht):
-    pass
+    return ok(json.dumps(data_to_transfer))
+
+def on_leave(dht: CAN_Dht) -> Result[str]:
+    return ok(json.dumps(dht.ht))
+
+def on_neighbor_leave(dht: CAN_Dht, data: str) -> Result:
+    new_entries = json.loads(data)
+    for (key, value) in new_entries.items():
+        dht.ht[str(key)] = value
+
+    return ok()
 
 def can_dht_set(dht: CAN_Dht, key: int | str, value: str):
     assert dht.can is not None, "can_dht_set: can is None"
 
     tcp_sock = socket_handling.sock_tcp_srv_create(dht.can.ctx.address, CAN_TCP_PORT)
 
-    can_route(dht.can, DHT_SET, key)
+    can_core.can_route(dht.can, DHT_SET, key)
 
     conn, _ = tcp_sock.accept()
 
@@ -70,18 +95,18 @@ def can_dht_set(dht: CAN_Dht, key: int | str, value: str):
         "value": value,
     })
     socket_handling.sock_tcp_write(conn, tcp_message)
-    socket_handling.sock_close(tcp_sock)
+    socket_handling.sock_close(conn, tcp_sock)
 
 def __can_dht_get(dht: CAN_Dht, key: int | str, pop: bool = False) -> str | None:
     assert dht.can is not None, "__can_dht_get: can is None"
 
     tcp_sock = socket_handling.sock_tcp_srv_create(dht.can.ctx.address, CAN_TCP_PORT)
 
-    can_route(dht.can, DHT_POP if pop else DHT_GET, key)
+    can_core.can_route(dht.can, DHT_POP if pop else DHT_GET, key)
 
     conn, _ = tcp_sock.accept()
     msg_bytes = socket_handling.sock_tcp_read(conn)
-    socket_handling.sock_close(tcp_sock)
+    socket_handling.sock_close(conn, tcp_sock)
 
     message = bson.loads(msg_bytes)
     if not "result" in message:

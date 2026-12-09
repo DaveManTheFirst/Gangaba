@@ -1,4 +1,3 @@
-from asyncio import timeout
 from dataclasses import dataclass
 import matplotlib
 matplotlib.use("QtAgg")
@@ -11,11 +10,13 @@ import select
 import os
 import bson
 
-import can, messages
+from can_types import CAN_Neighbor
+from can_config import CAN_VIZ_IP, CAN_UDP_PORT, CAN_MSG_LEN, CAN_KEY_DIM, CAN_KEY_BITS
+from can_messages import CAN_JOIN_RESPONSE
 
-VIZ_IP = can.CAN_VIZ_IP
-VIZ_PORT = can.CAN_UDP_PORT
-VIZ_MSG_LEN = can.CAN_MSG_LEN
+VIZ_IP = CAN_VIZ_IP
+VIZ_PORT = CAN_UDP_PORT
+VIZ_MSG_LEN = CAN_MSG_LEN
 
 nodes = []
 
@@ -26,21 +27,22 @@ class Dht_Node:
 
 def rec_req(data: bytes):
     global nodes
+
     d = bson.loads(data)
 
     if not d.__contains__("type"):
         return False
-    if not d["type"] == messages.CAN_JOIN_RESPONSE:
+    if not d["type"] == CAN_JOIN_RESPONSE:
         return False
-    if not d.__contains__("cords"):
+    if not d.__contains__("zone"):
         return False
     if not d.__contains__("neighbors"):
         return False
     if not d.__contains__("giver"):
         return False
 
-    c1 = d["cords"]
-    c2 = can.CAN_Neighbor.from_dict(d["giver"]).coords
+    c1 = d["zone"]
+    c2 = CAN_Neighbor.from_dict(d["giver"]).zone
 
     n1 = Dht_Node(c1[0], c1[1])
     n2 = Dht_Node(c2[0], c2[1])
@@ -95,8 +97,9 @@ def run(sock: socket.socket, stop_rd_fd: int, stop_wr_fd: int, ax):
 plt.ion()
 fig, ax = plt.subplots()
 fig.canvas.manager.set_window_title("CAN VIZ")
-ax.set_xlim(0, 2 ** (can.CAN_KEY_BITS / can.CAN_KEY_DIM))
-ax.set_ylim(0, 2 ** (can.CAN_KEY_BITS / can.CAN_KEY_DIM))
+ax.grid(False)
+ax.set_xlim(0, 2 ** (CAN_KEY_BITS / CAN_KEY_DIM))
+ax.set_ylim(0, 2 ** (CAN_KEY_BITS / CAN_KEY_DIM))
 ax.set_aspect("equal")
 ax.grid(True)
 plt.show(block=False)

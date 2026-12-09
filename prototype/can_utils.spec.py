@@ -1,4 +1,4 @@
-import utils
+import can_utils
 import numpy as np
 
 ### Tests for border_rectangle
@@ -27,7 +27,7 @@ def test_border_hyperrectangle():
         h1 = (np.array(h1_t[0]), np.array(h1_t[1]))
         h2 = (np.array(h2_t[0]), np.array(h2_t[1]))
 
-        if not expected == utils.border_hyperrectangle(h1, h2):
+        if not expected == can_utils.border_hyperrectangle(h1, h2):
             success = False
             print(f"  expected border_hyperrectangle({h1}, {h2}) to be {expected} but got {not expected}")
 

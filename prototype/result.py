@@ -8,7 +8,11 @@ class Result[T]:
     error_msg: str | None
 
     def is_faulty(self):
-        return self.success is False or self.return_value is None
+        return self.success is False
+
+    def unwrap(self) -> T:
+        assert self.return_value is not None
+        return self.return_value
 
 def ok[T](ret: T = None) -> Result[T]:
     return Result(success=True, return_value=ret, error_msg=None)

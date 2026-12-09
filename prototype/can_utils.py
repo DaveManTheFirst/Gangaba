@@ -4,10 +4,11 @@ import random
 import math
 import numpy as np
 
-import can
+from can_types import CAN_Neighbor, CAN_Context
+from can_config import CAN_KEY_BITS
 from result import Result, ok, err, ERR_SEED_UNEXPECTED_TYPE, FAILURE
 
-BITS_TEST = 16
+BITS_TEST = CAN_KEY_BITS
 BYTES_TEST = int(BITS_TEST / 8)
 
 def gen_hash(seed: int | str, hl: int) -> Result[bytes]:
@@ -68,17 +69,16 @@ def distance_between_coordinates(cord1, cord2) -> float:
     return np.linalg.norm(cord1 - cord2)
 
 # Is there a reason for the return type being Result[T] instead of T?
-def split_hyperrectangle(hyperrectangle: tuple[np.ndarray, np.ndarray], rng_seed = None) -> Result[tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]]:
+def split_hyperrectangle(hyperrectangle: tuple[np.ndarray, np.ndarray], split_count: int) -> Result[tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]]:
     """
         Returns two halves of a hyperrectangle
         :param hyperrectangle: the hyperrectangle
-        :param rng_seed: the random number generator seed, default is None
+        :param split_count: determines the direction of the split
         """
     ul, lr = hyperrectangle[0], hyperrectangle[1]
     # choose a random axis, TODO: we could test if this makes any noticeable difference
-    if rng_seed is not None:
-        random.seed(rng_seed)
-    axis = random.randint(0, ul.shape[0] - 1)
+
+    axis = split_count % ul.shape[0]
     dist = abs(lr[axis] - ul[axis]) / 2
 
     v = np.zeros(ul.shape)
@@ -135,19 +135,78 @@ def border_hyperrectangle(h1: tuple[np.ndarray, np.ndarray], h2: tuple[np.ndarra
 
     return True
 
-def get_closest_neighbor(coord: np.ndarray, ctx: can.CAN_Context) -> Result[can.CAN_Neighbor]:
-    closest: can.CAN_Neighbor | None = None
-    closest_d = math.inf
+def get_closest_neighbor(coord: np.ndarray, ctx: CAN_Context) -> Result[CAN_Neighbor]:
+    ul = ctx.ks_ul
+    lr = ctx.ks_lr
+    key_addr = coord
 
-    for neighbor in ctx.neighbors:
-        m = (neighbor.coords[1] - neighbor.coords[0]) / 2 + neighbor.coords[0]
-        d = distance_between_coordinates(m, coord)
-        if d < closest_d:
-            closest_d = d
-            closest = neighbor
+    m = ul + (lr - ul) / 2
+    surface_point: np.ndarray | None = None
+    direction = key_addr - m
 
-    # This should not happen
-    if not closest:
+    for axis in range(ctx.ks_dim):
+        surface_ax: int | None = None
+        if key_addr[axis] < ul[axis]:
+            surface_ax = ul[axis]
+        elif key_addr[axis] >= lr[axis]:
+            surface_ax = lr[axis]
+        else:
+            continue
+
+        assert surface_ax is not None
+
+        # this is much simpler than cursed geometry py paul
+        t = (surface_ax - m[axis]) / direction[axis]
+        c = m + t * direction
+
+        if np.all((ul <= c) & (c <= lr)):
+            surface_point = np.ceil(c)
+            assert surface_point is not None
+
+            # assure that point will be in a zone of our neighbors (lr typically is'nt)
+            if not np.any(surface_point == lr) or np.all(surface_point == lr):
+                surface_point[axis] -= 1 # guarantee we find a neighbor
+            break
+
+    if surface_point is None:
         return FAILURE
 
-    return ok(closest)
+    for neighbor in ctx.neighbors:
+        if contained_in_hyperrectangle(surface_point, neighbor.zone):
+            return ok(neighbor)
+
+    # something's seems to be buggy with leave behavior, but it's too late
+    if len(ctx.neighbors) > 0:
+        print("CRITICAL: No neighbor found in the direction of the key. This indicates a broken CAN.")
+        return ok(ctx.neighbors[0])
+
+    assert False, "no neighbors? broken CAN"
+
+def find_neighbor_for_merge(ctx: CAN_Context) -> Result[CAN_Neighbor]:
+    smallest_mergeable: CAN_Neighbor | None = None
+    smallest_v = math.inf
+
+    # TODO: we should only allow merging with neighbors that have the same size as us
+    # otherwise bad partition of the keyspace
+
+    for neighbor in ctx.neighbors:
+        if are_zones_mergeable((ctx.ks_ul, ctx.ks_lr), neighbor.zone, ctx.split_count):
+            volume = np.prod(neighbor.zone[1] - neighbor.zone[0])
+            if volume < smallest_v:
+                smallest_v = volume
+                smallest_mergeable = neighbor
+
+    if not smallest_mergeable:
+        return FAILURE # we assume for now that this will not happen, but it is likely
+
+    return ok(smallest_mergeable)
+
+def are_zones_mergeable(z1: tuple[np.ndarray, np.ndarray], z2: tuple[np.ndarray, np.ndarray], split_count: int) -> bool:
+    z1_ul, z1_lr = z1[0], z1[1]
+    z2_ul, z2_lr = z2[0], z2[1]
+    assert z1_ul.shape == z1_lr.shape == z2_ul.shape == z2_lr.shape, "shapes do not match"
+
+    i = split_count % z1_ul.shape[0]
+    if z1_ul[i] == z2_ul[i] and z1_lr[i] == z2_lr[i]:
+        return True
+    return False
