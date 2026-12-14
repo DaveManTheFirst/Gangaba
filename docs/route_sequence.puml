@@ -1,0 +1,30 @@
+@startuml route_sequence
+!include theme.puml
+
+actor "Sender" as S
+
+entity "N Nodes in CAN" as N
+entity "Receiver" as R
+
+activate S
+
+S --> N: send(message_type, can_addr, from=me)
+
+loop while sendto not Receiver
+    N -> N: ontains_address(zone, can_addr) [false]
+    N --> N: send(message_type, can_addr, from)
+    ...
+end
+
+N --> R: send(message_type, can_addr, from)
+activate R
+R -> R: contains_address(zone, can_addr) [true]
+R -> R: handle_message(message_type, can_addr, from)
+activate R
+S <-> R: Response dependent on message_type
+
+deactivate R
+deactivate R
+deactivate S
+
+@enduml

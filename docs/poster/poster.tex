@@ -52,7 +52,8 @@
 	\vspace{0.2em}\\
 	p.froehlich@oth-aw.de, d.gerhardinger@oth-aw.de
 	\vspace{0.2em}\\
-	https://git.oth-aw.de/d0d4/gangaba, https://github.com/DaveManTheFirst/gangaba }
+	https://git.oth-aw.de/d0d4/gangaba, https://github.com/DaveManTheFirst/gangaba
+	}
 }
 % University/lab logo
 {\includegraphics[height=3cm]{bilder/logo/othaw-emi-color.pdf}} 
@@ -65,115 +66,29 @@ Online-Kommunikation verläuft heutzutage typischerweise über Server. Das hat b
 }
 
 \headerbox{CAN}{name=fliessbild,column=0,below=einleitung,span=1}{
-	\begin{center}
-		\includegraphics[width=\linewidth]{bilder/can_class_simple.png}		
-	\end{center}
 }
 
 \headerbox{Design}{name=vorgaben,column=1,below=einleitung,span=1}{
-Die Tabelle fasst relevante vorgegebene Größen zusammen.
-
 	\begin{center}
-	\label{tab:vorgaben}
-	\begin{tabular}{lllc}
-			\toprule
-			Parameter & Symbol & Einheit & Wert \\
-			\midrule
-			Umgebungstemperatur & $T_0$ & \si{\celsius} & 25 \\
-			Umgebungsdruck & $p_0$ & \si{\bar} & 1 \\
-			Nettoleistung & $\dot W_\text{netto}$ & \si{MW} & 30 \\
-			Massenstrom, Dampf & $\dot m_9$ & \si{kg/s} & 14 \\
-			Druck des Sattdampfes & $p_{11}$ & \si{bar} & 20 \\
-			\bottomrule    
-	\end{tabular}
-    \end{center}
-
-Wichtige Annahmen und Vereinfachungen:
-
-\begin{compactitem}
-    \item Stationärer Prozess
-    \item Alle Komponenten nach außen adiabat
-    \item Druckverluste vernachlässigt
-    \item Gute Laune!
-    \item Gruppenarbeit macht Spaß.
-\end{compactitem}
-}
-
-\headerbox{Vorgehensweise}{name=ebsilon,column=0,below=fliessbild,span=1}{
-Ebsilon toll. Oberfläche toll. Implementierung toll.
-
-Punkte, die beim Modellieren und Simulieren nicht so toll sind:
-
-\begin{compactitem}
-    \item kein mp3-plugin
-    \item keine automatische Modellerstellung
-    \item \dots
-    \item jetzt fällt mir nix mehr ein. 
-\end{compactitem}
-}
-
-\headerbox{TESPy}{name=tespy,column=1,below=fliessbild,span=1}{
-TESPy noch toller. Oberfläche schöner. Implementierung super.
-
-Punkte, die beim Modellieren und Simulieren nicht so toll sind:
-
-\begin{compactitem}
-    \item auch kein mp3-plugin
-    \item auch keine automatische Modellerstellung
-    \item \dots
-    \item aber sonst alles gut.
-\end{compactitem}
-}
-
-\headerbox{Auswertung -- Diagramm}{name=diagramm,column=0,below=ebsilon,span=1}{
-	\begin{center}
-		\includegraphics[width=\linewidth]{bilder/route_sequence.png}		
+		\includegraphics[width=\linewidth]{bilder/can_class_simple.png}
 	\end{center}
-}
-
-\headerbox{Client}{name=tabelle,column=1,below=ebsilon,span=1}{
-
-Alle Ergebnisse für die Ströme stammen aus der Simulation mit TESPy. Die Abweichung der Ergebnisse bei der physikalischen Exergie sind gemäß der folgenden Gleichung angegeben. 
-\begin{equation}
-\Delta e^\text{PH}=e_\text{TESPy}^\text{PH}-e_\text{Ebsilon}^\text{PH}
-\end{equation}
 	
-	\begin{center}
-	\label{tab:auswertung}
-	\begin{tabular}{lccccc}
-			\toprule
-			Strom $j$ & $\dot m_j$ & $p_j$ & $T_j$ & $e_j^\text{PH}$&$\Delta e^\text{PH}$ \\
-			&kg/s&bar&\si{\celsius}&kJ/kg&kJ/kg\\
-			\midrule
-			1&&&&&\\
-			2&&&&&\\
-			3&&&&&\\
-			4&&&&&\\
-		
-			\bottomrule    
-	\end{tabular}
-    \end{center}
+	DHT und PubSub Funktionalitäten sind nicht in \emph{CAN\_Core} implementiert, um diesen für spätere Erweiterungen offenzuhalten. Vergleiche Pastry. % \cite{pastry}
 }
 
-
-\headerbox{Vergleich}{name=vergleich,column=0,below=diagramm,span=2}{
-Gleichung:
-
-\begin{equation}
-\sum_i{\left(c_i\dot E_i\right)_k} + \underbrace{\frac{\left(CC_\ell+OMC_\ell\right) BMC_k}{\tau \sum_k{BMC_k}}}_{\dot Z_k=\dot Z_k^\text{CI}+\dot Z_k^\text{OM}}
-=\sum_e{\left(c_e\dot E_e\right)_k} + c_{\text{w,}k} \dot W_k + c_{\text{q,}k}\dot E_{\text{q,}k}
-\label{eq:cost_balance}
-\end{equation}
-
-Chemische Formel:
-
-\begin{equation}
-\ce{2NaCl + 2H2O -> 2NaOH + Cl2 + H2}
-\end{equation}
+\headerbox{Methodik}{name=ebsilon,column=0,below=fliessbild,span=1}{
+	Iterativ-Inkrementelles Modell. Kurze Design-Phasen mit anschließender Implementierung und manuellem Test. Design-Verbesserungsideen werden im  nächsten Design-Durchlauf berücksichtigt. So können ungeeignete Design-Ideen schnell verbessert oder verworfen werden.
 }
 
+\headerbox{Evaluation}{name=diagramm,column=0,below=ebsilon,span=1}{
+	\begin{center}	
+		\includegraphics[width=\linewidth]{bilder/test_client.png}
+	\end{center}
 	
-\headerbox{Ergebnis, Fazit}{name=ergebnis,column=0,below=vergleich,span=1}{
+	Design wird anhand einer selbst entwickelten Direktnachrichten-Anwendung bewertet. Das obige Diagramm veranschaulicht, wie einfach die benötigten Operationen mit dem Design implementiert werden können.
+}
+	
+\headerbox{Ergebnis, Fazit}{name=ergebnis,column=0,below=diagramm,span=1}{
 Die Ziele wurden durch folgende Komponenten, die jeweils designed und implementiert wurden, erreicht:
 \begin{compactitem}
 	\item CAN
@@ -184,7 +99,7 @@ Die Ziele wurden durch folgende Komponenten, die jeweils designed und implementi
 Zwar mussten einige Einschränkungen getroffen werden, diese können jedoch in zukünftigen Iterationen behoben werden.
 }
 
-\headerbox{Referenzen}{name=literatur,column=1,below=vergleich,span=1}{
+\headerbox{Referenzen}{name=literatur,column=1,below=diagramm,span=1}{
 \AtNextBibliography{\scriptsize}
 \setlength\bibitemsep{0pt}
 \printbibliography[heading=none]
