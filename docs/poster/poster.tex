@@ -60,53 +60,53 @@
 %
 %
 \headerbox{Motivation}{name=motivation,column=0,row=0,span=2}{
-Online-Kommunikation verläuft heutzutage typischerweise über Server. Das hat bietet viele Vorteile, gegenüber einer klassischen Peer-to-Peer (\emph{P2P}) Kommunikation, wie zum Beispiel, leichtes Finden von Personen und Nachrichtenaustausch trotz Abwesenheiten der Partner. Wie diese Vorteile auch ohne Server genutzt werden können, wird im Folgenden dargestellt. \\
+Online-Kommunikation verläuft heutzutage typischerweise über Server. Das hat bietet viele Vorteile, gegenüber einer klassischen Peer-to-Peer (\emph{P2P}) Kommunikation, wie zum Beispiel, leichtes Finden von Personen und Nachrichtenaustausch trotz Abwesenheiten der Partner. Wie diese Vorteile auch ohne Server unter Nutzung eines \emph{Peer-To-Peer}-Netzwerks (P2P) \cite{IntroductionPaper} genutzt werden können, wird im Folgenden dargestellt.
 
 \emph{Keet} \cite{keet} bietet bereits eine solche Lösung an, jedoch ist die Anwendung nicht quelloffen und lässt sich daher weder überprüfen, noch trägt sie zur Forschung in diesem Gebiet bei.
 }
 
 \headerbox{CAN}{name=can,column=0,below=motivation,span=1}{
 	
-	\emph{CAN} (Content Addressable Network) ist eine dezentralisiert \emph{P2P} Architektur, die \emph{Hash-Table}-artige Funktionalität bietet. Dafür wird ein \emph{N}-dimensionaler Koordinatenraum aufgespannt, wobei jede \emph{Node} ein \emph{N}-dim. Hyperrechteck in diesem Raum darstellt (siehe Abb. \ref{fig:can_viz}). Zur Vereinfachung gilt $\mathit{N = 2^{z}}$.
+	\emph{Content Addressable Network} \cite{CANPaper} ist eine dezentralisierte \emph{P2P}-Architektur, die Funktionen zum Speichern und Abrufen von Schlüssel-Wert-Paaren bereitstellt. Jeder Teilnehmer des Netzwerks (Node) verfügt dabei über ein Hyperrechteck (Zone) des N-dim. CAN-Koordinatenraums. Zur Vereinfachung gilt hier $N = 2^{z}, z \in \mathbb{N}$.
 	
 	\begin{wrapfigure}{r}{0.42\linewidth}
 		\centering
 		\includegraphics[width=\linewidth]{bilder/CAN_VIZ.png}
-		\caption{Two-dimensional CAN coordinate space}
+		\caption{Zweidimensionaler CAN-Koordinatenraum}
 		\label{fig:can_viz}
 	\end{wrapfigure}
 	
-	Dabei ist jede \emph{Node} für diejenigen Daten zuständig, deren Koordinaten in seinem Hyperrechteck liegen. Die Koordinaten eines Datums werden dabei aus einer Hashfunktion mit \emph{N}-bit Ausgabe errechnet.
+	Jedes Schlüssel-Wert-Paar wird von genau einem Node verwaltet. Zur Bestimmung des zuständigen Nodes wird der Hashwert des Schlüssels mittels einer Hashfunktion mit \emph{L}-bit Ausgabe gebildet. Daraus lässt sich eine Koordinate im Koordinatenraum des CAN bilden. Für \emph{L} gilt hier $N \mid L$.
 	
-	Jeder Nachbar hält eine List an benachbarten \emph{Nodes}. Anfragen an Daten, die außerhalb des eigenen Bereichs liegen, werden an den Nachbarn, der am nächsten liegt? weitergeleitet. 
+	Jeder Node hält eine Liste an benachbarten \emph{Nodes}. Anfragen an Daten, die außerhalb der eigenen Zone liegen, werden an den nächstbesten Nachbarn weitergeleitet.
 	
-	Bei Beitritt ins Netzwerk, wird eine zufällige Position gewählt. Die zuständige \emph{Node} halbiert dann das eigene Hyperrechteck und übergibt die Zuständigkeit und vorhandenen Daten an die neue \emph{Node}. Beim Verlassen des Netzwerks, wird der eigene Bereich wieder an einen Nachbarn abgegeben.
+	Bei Beitritt ins Netzwerk, wird eine zufällige Koordinate gewählt. Der zuständige \emph{Node} halbiert dann die eigene Zone und übergibt die Zuständigkeit und vorhandenen Daten an den neuen \emph{Node}. Beim Verlassen des Netzwerks, wird die eigene Zone wieder an einen Nachbarn abgegeben.
 	
-	
-	% these last breaks are important
 }
 
-\headerbox{Design}{name=design,column=1,below=motivation,span=1}{
+\headerbox{Methodik}{name=methodik,column=1,below=motivation,span=1}{
+	Bei der Erstellung des Designs wurde ein iterativ-inkrementelles Modell angewendet: Kurze Entwurfsphasen, gefolgt Implementierung und manuellem Test. Design-Verbesserungsansätze werden in der nächsten Entwurfsphase berücksichtigt. So können ungeeignete Design-Ideen schnell verbessert oder verworfen werden. Der Zyklus wurde viermal angewendet.
+
+}
+
+\headerbox{Design}{name=design,column=0,below=can,span=1}{
 	\begin{center}
-		\includegraphics[width=\linewidth]{bilder/can_class_simple.png}
+		\includegraphics[width=.8\linewidth]{bilder/can_class_simple.png}
 	\end{center}
 	
-	DHT und PubSub Funktionalitäten sind nicht in \emph{CAN\_Core} implementiert, um diesen für spätere Erweiterungen offenzuhalten. Vergleiche Pastry. % \cite{pastry}
+	DHT und PubSub Funktionalitäten sind nicht in \emph{CAN\_Core} implementiert, um diesen für spätere Erweiterungen offenzuhalten. Diese Architektur ist inspiriert von Pastry \cite{PastryPaper}.
+	
 }
 
-\headerbox{Methodik}{name=methodik,column=0,below=can,span=1}{
-	Iterativ-Inkrementelles Modell. Kurze Design-Phasen mit anschließender Implementierung und manuellem Test. Design-Verbesserungsideen werden im  nächsten Design-Durchlauf berücksichtigt. So können ungeeignete Design-Ideen schnell verbessert oder verworfen werden.
-}
-
-\headerbox{Evaluation}{name=evaluation,column=0,below=methodik,span=1}{
+\headerbox{Evaluation}{name=evaluation,column=1,below=methodik,span=1}{
 	\begin{center}	
-		\includegraphics[width=\linewidth]{bilder/test_client.png}
+		\includegraphics[width=.8\linewidth]{bilder/test_client.png}
 	\end{center}
 	
 	Design wird anhand einer selbst entwickelten Direktnachrichten-Anwendung bewertet. Das obige Diagramm veranschaulicht, wie einfach die benötigten Operationen mit dem Design implementiert werden können.
 }
 	
-\headerbox{Ergebnis, Fazit}{name=ergebnis,column=1,below=design,span=1}{
+\headerbox{Fazit}{name=fazit,column=1,below=evaluation,span=1}{
 Die Ziele wurden durch folgende Komponenten, die jeweils designed und implementiert wurden, erreicht:
 \begin{compactitem}
 	\item CAN
@@ -117,11 +117,11 @@ Die Ziele wurden durch folgende Komponenten, die jeweils designed und implementi
 Zwar mussten einige Einschränkungen getroffen werden, diese können jedoch in zukünftigen Iterationen behoben werden.
 }
 
-\headerbox{Referenzen}{name=literatur,column=1,below=ergebnis,span=1}{
+\headerbox{Referenzen}{name=literatur,column=1,below=fazit,span=1}{
 \AtNextBibliography{\scriptsize}
 \setlength\bibitemsep{0pt}
 \printbibliography[heading=none]
-\scriptsize Bearbeitete Version einer Vorlage der TU Berlin, Fakultät III, Max Mustermann
+\scriptsize Bearbeitete Version einer Vorlage der TU Berlin, Fakultät III
 }
 
 
