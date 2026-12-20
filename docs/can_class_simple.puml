@@ -4,6 +4,7 @@
 
 package Core {
     class CAN_Node {
+        - thread: Thread
         - adress: IpAddress
         - zone: CAN_Zone
         - neighbors: List<CAN_Neighbor>
@@ -33,6 +34,7 @@ package Extensions {
     }
 
     class CAN_PubSub {
+        - thread: Thread
         - subscribtion: CAN_Subscription?
         - subscribers: List<CAN_Subscriber>
         + {static} init(): CAN_PubSub
@@ -41,7 +43,7 @@ package Extensions {
     }
 }
 
-CAN_Node o-- CAN_Extension
+CAN_Node *-- CAN_Extension
 
 CAN_Extension <|-- CAN_Dht
 CAN_Extension <|-- CAN_PubSub

@@ -1,4 +1,5 @@
 @startuml test_client
+!include theme.puml
 
 actor Alice as alic
 participant "Client A" as client1
