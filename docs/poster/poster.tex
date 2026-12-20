@@ -60,7 +60,7 @@
 %
 %
 \headerbox{Motivation}{name=motivation,column=0,row=0,span=2}{
-Online-Kommunikation verläuft heutzutage typischerweise über Server. Das hat bietet viele Vorteile, gegenüber einer klassischen Peer-to-Peer (\emph{P2P}) Kommunikation, wie zum Beispiel, leichtes Finden von Personen und Nachrichtenaustausch trotz Abwesenheiten der Partner. Wie diese Vorteile auch ohne Server unter Nutzung eines \emph{Peer-To-Peer}-Netzwerks (P2P) \cite{IntroductionPaper} genutzt werden können, wird im Folgenden dargestellt.
+Die klassische Client-Server-Kommunikation bringt einige Nachteile mit sich, insbesondere durch die Nutzung von zentralen Servern. Diese sind Schwachstellen und benötigen zusätzlichen Aufwand für Wartung und Betrieb. Eine gute alternative hier zu bieten \emph{Peer-To-Peer}-Netzwerke (P2P), wofür verschiedenste Technologien existieren \cite{IntroductionPaper}. Dabei müssen jedoch einige Herausforderungen überwunden werden, wie einfaches Auffinden von Kommunikationspartner oder Nachrichtenaustausch bei Abwesenheiten. Im folgenden wird auf einer spezifischen Grundarchitektur für P2P-Kommunikation aufgebaut, um diese Probleme zu überwinden.
 
 \emph{Keet} \cite{keet} bietet bereits eine solche Lösung an, jedoch ist die Anwendung nicht quelloffen und lässt sich daher weder überprüfen, noch trägt sie zur Forschung in diesem Gebiet bei.
 }
@@ -80,7 +80,7 @@ Online-Kommunikation verläuft heutzutage typischerweise über Server. Das hat b
 	
 	Jeder Node hält eine Liste an benachbarten \emph{Nodes}. Anfragen an Daten, die außerhalb der eigenen Zone liegen, werden an den nächstbesten Nachbarn weitergeleitet.
 	
-	Bei Beitritt ins Netzwerk, wird eine zufällige Koordinate gewählt. Der zuständige \emph{Node} halbiert dann die eigene Zone und übergibt die Zuständigkeit und vorhandenen Daten an den neuen \emph{Node}. Beim Verlassen des Netzwerks, wird die eigene Zone wieder an einen Nachbarn abgegeben.
+	In der konkreten Umsetztung gibt es folgende Besonderheiten: Bei Beitritt ins Netzwerk, wird eine zufällige Koordinate gewählt. Der zuständige \emph{Node} halbiert dann die eigene Zone und übergibt die Zuständigkeit und vorhandenen Daten an den neuen \emph{Node}. Beim Verlassen des Netzwerks, wird die eigene Zone wieder an einen Nachbarn abgegeben. Dabei bestehen Einschränkungen, da unsauberes Verlassen und Verlassen in speziellen Zuständen undefiniert ist.
 	
 }
 
@@ -99,11 +99,16 @@ Online-Kommunikation verläuft heutzutage typischerweise über Server. Das hat b
 }
 
 \headerbox{Evaluation}{name=evaluation,column=1,below=methodik,span=1}{
-	\begin{center}	
-		\includegraphics[width=.8\linewidth]{bilder/test_client.png}
+	\begin{center}
+		\includegraphics[width=.8\linewidth]{bilder/test_client}
+		\captionof{figure}{Sequenzdiagramm Nachrichtenversand}
+		\label{fig:test_client}
 	\end{center}
 	
-	Design wird anhand einer selbst entwickelten Direktnachrichten-Anwendung bewertet. Das obige Diagramm veranschaulicht, wie einfach die benötigten Operationen mit dem Design implementiert werden können.
+	Das Design wird anhand einer selbst entwickelten Direktnachrichten-Anwendung bewertet. Dabei wird hauptsächlich auf das eher subjektive Maß der Intuitivität und Leichtigkeit der Verwendung der zuvor Implementierten Schichten geachtet. Im Diagramm (Abb. \ref{fig:test_client}) wird veranschaulicht, wie Nachrichten verschickt werden können.
+	
+	Wichtigste Einschränkung ist, dass keine Daten im DHT gespeichert werden. Alle Chatnachrichten und Kontakte werden lokal in einer \emph{sqlite}-Datenbank gespeichert.
+	
 }
 	
 \headerbox{Fazit}{name=fazit,column=1,below=evaluation,span=1}{
