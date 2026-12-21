@@ -2,7 +2,8 @@
 !include theme.puml
 
 class CAN_Node {
-    + adress: IpAddress
+    - thread: Thread
+    - adress: IpAddress
     + {static} new(extensions: List<CAN_Extention>): CAN_Node
     + {static} join(known_peers: List<IpAddress>, extensions: List<CAN_Extention>): CAN_Node
     + leave()
@@ -36,6 +37,7 @@ class CAN_Dht {
 }
 
 class CAN_PubSub {
+    - thread: Thread
     + {static} init(): CAN_PubSub
     + publish(topic: string, payload: string)
     + subscribe(subscription: CAN_Subscription)

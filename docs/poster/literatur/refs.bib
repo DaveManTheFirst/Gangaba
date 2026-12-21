@@ -61,3 +61,41 @@ series = {Middleware '01}
     urldate = {2026-12-09},
     author = {Holepunch},
 }
+
+@inproceedings{10.1145/502034.502053,
+	author = {Rowstron, Antony and Druschel, Peter},
+	title = {Storage management and caching in PAST, a large-scale, persistent peer-to-peer storage utility},
+	year = {2001},
+	isbn = {1581133898},
+	publisher = {Association for Computing Machinery},
+	address = {New York, NY, USA},
+	url = {https://doi.org/10.1145/502034.502053},
+	doi = {10.1145/502034.502053},
+	abstract = {This paper presents and evaluates the storage management and caching in PAST, a large-scale peer-to-peer persistent storage utility. PAST is based on a self-organizing, Internet-based overlay network of storage nodes that cooperatively route file queries, store multiple replicas of files, and cache additional copies of popular files.In the PAST system, storage nodes and files are each assigned uniformly distributed identifiers, and replicas of a file are stored at nodes whose identifier matches most closely the file's identifier. This statistical assignment of files to storage nodes approximately balances the number of files stored on each node. However, non-uniform storage node capacities and file sizes require more explicit storage load balancing to permit graceful behavior under high global storage utilization; likewise, non-uniform popularity of files requires caching to minimize fetch distance and to balance the query load.We present and evaluate PAST, with an emphasis on its storage management and caching system. Extensive trace-driven experiments show that the system minimizes fetch distance, that it balances the query load for popular files, and that it displays graceful degradation of performance as the global storage utilization increases beyond 95\%.},
+	booktitle = {Proceedings of the Eighteenth ACM Symposium on Operating Systems Principles},
+	pages = {188–201},
+	numpages = {14},
+	location = {Banff, Alberta, Canada},
+	series = {SOSP '01}
+}
+
+@article{PastPaper,
+	author = {Rowstron, Antony and Druschel, Peter},
+	title = {Storage management and caching in PAST, a large-scale, persistent peer-to-peer storage utility},
+	year = {2001},
+	issue_date = {Dec. 2001},
+	publisher = {Association for Computing Machinery},
+	address = {New York, NY, USA},
+	volume = {35},
+	number = {5},
+	issn = {0163-5980},
+	url = {https://doi.org/10.1145/502059.502053},
+	doi = {10.1145/502059.502053},
+	abstract = {This paper presents and evaluates the storage management and caching in PAST, a large-scale peer-to-peer persistent storage utility. PAST is based on a self-organizing, Internet-based overlay network of storage nodes that cooperatively route file queries, store multiple replicas of files, and cache additional copies of popular files.In the PAST system, storage nodes and files are each assigned uniformly distributed identifiers, and replicas of a file are stored at nodes whose identifier matches most closely the file's identifier. This statistical assignment of files to storage nodes approximately balances the number of files stored on each node. However, non-uniform storage node capacities and file sizes require more explicit storage load balancing to permit graceful behavior under high global storage utilization; likewise, non-uniform popularity of files requires caching to minimize fetch distance and to balance the query load.We present and evaluate PAST, with an emphasis on its storage management and caching system. Extensive trace-driven experiments show that the system minimizes fetch distance, that it balances the query load for popular files, and that it displays graceful degradation of performance as the global storage utilization increases beyond 95\%.},
+	journal = {SIGOPS Oper. Syst. Rev.},
+	month = oct,
+	pages = {188–201},
+	numpages = {14}
+}
+
+
