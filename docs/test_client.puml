@@ -1,0 +1,47 @@
+@startuml test_client
+!include theme.puml
+
+actor Alice as alic
+participant "Client A" as client1
+' database "DB A" as db1
+participant DHT as dht
+participant PubSub as pb
+' database "DB B" as db2
+participant "Client B" as client2
+actor Bob as bob
+
+bob->pb : subscribe("bob")
+activate pb
+return
+
+...
+
+alic->client1 : Msg N to Bob
+activate client1
+' client1->db1: store(N, "bob")
+' activate db1
+' return
+client1->dht : set(rand_key, N)
+activate dht
+return
+
+client1-->pb : publish("bob", rand_key)
+activate pb
+pb->client2: callback(rand_key)
+activate client2
+pb-->client1
+deactivate pb
+client1-->alic
+deactivate client1
+
+
+client2->dht: pop(rand_key)
+activate dht
+return pop: N
+' client2->db2: store(N, "alice")
+' activate db2
+' return
+client2->bob: Msg N from Alice
+deactivate client2
+
+@enduml
