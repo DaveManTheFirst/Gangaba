@@ -206,7 +206,7 @@ def are_zones_mergeable(z1: tuple[np.ndarray, np.ndarray], z2: tuple[np.ndarray,
     z2_ul, z2_lr = z2[0], z2[1]
     assert z1_ul.shape == z1_lr.shape == z2_ul.shape == z2_lr.shape, "shapes do not match"
 
-    i = split_count % z1_ul.shape[0]
-    if z1_ul[i] == z2_ul[i] and z1_lr[i] == z2_lr[i]:
-        return True
+    for i in range(z1_ul.shape[0]):
+        if z1_ul[i] == z2_ul[i] and z1_lr[i] == z2_lr[i]:
+            return True
     return False
