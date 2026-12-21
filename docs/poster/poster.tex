@@ -63,9 +63,11 @@
 %
 %
 \headerbox{Motivation}{name=motivation,column=0,row=0,span=2}{
-Die klassische Client-Server-Kommunikation bringt einige Nachteile mit sich, insbesondere durch die Nutzung von zentralen Servern. Diese sind Schwachstellen und benötigen zusätzlichen Aufwand für Wartung und Betrieb. Eine gute alternative hier zu bieten \emph{Peer-To-Peer}-Netzwerke (P2P), wofür verschiedenste Technologien existieren \cite{IntroductionPaper}. Dabei müssen jedoch einige Herausforderungen überwunden werden, wie das Auffinden von Kommunikationspartnern sowie Nachrichtenaustausch bei Abwesenheiten. Im Folgenden wird die Grundarchitektur \emph{CAN} erweitert, um diese Probleme zu überwinden.
+	
+	Die klassische Client-Server-Kommunikation bringt einige Nachteile mit sich, insbesondere durch die Nutzung von zentralen Servern. Diese sind Schwachstellen und benötigen zusätzlichen Aufwand für Wartung und Betrieb. Eine gute Alternative hierzu bieten \emph{Peer-To-Peer}-Netzwerke (P2P), wofür verschiedenste Technologien existieren \cite{IntroductionPaper}. Dabei müssen jedoch einige Herausforderungen überwunden werden, wie das Auffinden von Kommunikationspartnern sowie Nachrichtenaustausch bei Abwesenheiten. Im Folgenden wird die Grundarchitektur \emph{CAN} erweitert, um diese Probleme zu minimieren.
 
-% \emph{Keet} \cite{keet} bietet bereits eine solche Lösung an, jedoch ist die Anwendung nicht quelloffen und lässt sich daher weder überprüfen, noch trägt sie zur Forschung in diesem Gebiet bei.
+	% \emph{Keet} \cite{keet} bietet bereits eine solche Lösung an, jedoch ist die Anwendung nicht quelloffen und lässt sich daher weder überprüfen, noch trägt sie zur Forschung in diesem Gebiet bei.
+
 }
 
 \headerbox{CAN}{name=can,column=0,below=motivation,span=1}{
@@ -88,7 +90,7 @@ Die klassische Client-Server-Kommunikation bringt einige Nachteile mit sich, ins
 }
 
 \headerbox{Methodik}{name=methodik,column=1,below=motivation,span=1}{
-	Bei der Erstellung des Designs wurde ein iterativ-inkrementelles Modell angewendet: Kurze Entwurfsphasen, gefolgt Implementierung und manuellem Test. Design-Verbesserungsansätze werden in der nächsten Entwurfsphase berücksichtigt. So können ungeeignete Design-Ideen schnell verbessert oder verworfen werden. Der Zyklus wurde viermal angewendet.
+	Bei der Erstellung des Designs wurde ein iterativ-inkrementelles Modell angewendet: Kurze Entwurfsphasen, gefolgt Implementierung und manuellem Test. Design-Verbesserungsansätze werden in der nächsten Entwurfsphase berücksichtigt. So können ungeeignete Design-Ideen schnell verbessert oder verworfen werden.
 
 }
 
@@ -98,10 +100,6 @@ Die klassische Client-Server-Kommunikation bringt einige Nachteile mit sich, ins
 		\includegraphics[width=.8\linewidth]{bilder/can_class_simple.png}
 	\end{center}
 	
-	% - Gemischte Verwendung von TCP / UDP
-	% - Multithreading
-	% - Message-Format
-	
 	Das finale Design separiert die grundlegenden \emph{CAN}-Funktionen (\emph{join}, \emph{leave}, \emph{route}) von den \emph{Distributed-Hash-Table}- und \emph{Publish-Subscribe}-Diensten, welche für einen Nachrichtendienst benötigt werden. Diese Designentscheidung ist inspiriert von der Architektur von \emph{Pastry} \cite{PastryPaper} und dem darauf aufbauenden \emph{DHT}-Dienst \emph{PAST} \cite{PastPaper}. Dadurch können die Dienste unabhängig voneinander implementiert und getestet werden. Zudem lassen sich weitere Dienste einfach hinzufügen.
 	
 	\emph{CAN\_Node} und der \emph{Publish-Subscribe}-Dienst halten einen eigenen \emph{Thread}, um auf eingehende \emph{UDP}- und \emph{TCP}-Nachrichten hören und zu bearbeiten. Diese sind in einem festen Format aufgebaut.
@@ -110,31 +108,32 @@ Die klassische Client-Server-Kommunikation bringt einige Nachteile mit sich, ins
 
 \headerbox{Evaluation}{name=evaluation,column=1,below=methodik,span=1}{
 	\begin{center}
-		\includegraphics[width=.8\linewidth]{bilder/test_client}
+		\includegraphics[width=.827\linewidth]{bilder/test_client}
 		\captionof{figure}{Sequenzdiagramm Nachrichtenversand}
 		\label{fig:test_client}
 	\end{center}
 	
 	Das Design wird anhand einer selbst entwickelten Direktnachrichten-Anwendung bewertet. Dabei werden hauptsächlich die subjektiven Maße Intuitivität und Leichtigkeit der Verwendung der zuvor Implementierten Schichten herangezogen. Das Sequenzdiagramm (Abb. \ref{fig:test_client}) zeigt, wie eine Nachricht durch die Dienste von A nach B gelangt. Dies veranschaulicht auch die erfolgreiche Abstraktion des \emph{CAN}.
 	
-	Wichtigste Einschränkung ist, dass keine Daten im DHT gespeichert werden. Alle Chatnachrichten und Kontakte werden lokal in einer \emph{sqlite}-Datenbank gespeichert.
+	Im Vergleich zur Architektur von \emph{POST} [TODO] werden hier keine Nachrichten dauerhaft gespeichert, sondern nur für den Zeitraum der Übertragung. Die Speicherung von Nachrichten und Kontakten erfolgt bei den Nutzern in einer lokalen \emph{SQLite}-Datenbank.
 	
 }
 	
 \headerbox{Fazit}{name=fazit,column=1,below=evaluation,span=1} {
-% - Prototyp Python
-% - Ausblick: Implementierung in einer anderen Sprache
 
-Das erarbeitete Design implementiert die grundlegenden Funktionen eines \emph{Content Addressable Networks} und schlägt hierbei eine sinnvolle Trennung zwischen den Kernfunktionen und darauf aufbauenden Diensten vor. Die Nutzbarkeit des Designs wurde mithilfe des Prototyps einer Direktnachrichten-Anwendung (\emph{Gangaba}) gezeigt.
+	Das erarbeitete Design implementiert die grundlegenden Funktionen eines \emph{Content Addressable Networks} und schlägt hierbei eine sinnvolle Trennung zwischen den Kernfunktionen und darauf aufbauenden Diensten vor. Die Nutzbarkeit des Designs wurde mithilfe des Prototyps einer Direktnachrichten-Anwendung (\emph{Gangaba}) gezeigt.
 
-Offen dabei bleiben grundlegende Fragen zur verschlüsselten Kommunikation, der Langzeitstabilität des \emph{P2P}-Netzwerks sowie zur Anwendung des Designs in anderen Bereichen wie \emph{Internet of Things} (IOT). Diese können bei zukünftigen Arbeiten in diesem Projekt geklärt werden. Weiterhin ist eine Implementierung des Designs in einer systemnahen Sprache wie \emph{C}, \emph{Rust}, etc. geplant, um die bisherige \emph{Python}-Implementierung abzulösen.
+	Offen dabei bleiben grundlegende Fragen zur verschlüsselten Kommunikation, der Langzeitstabilität des \emph{P2P}-Netzwerks sowie zur Anwendung des Designs in anderen Bereichen wie \emph{Internet of Things} (IOT). Diese können bei zukünftigen Arbeiten in diesem Projekt geklärt werden. Weiterhin ist eine Implementierung des Designs in einer systemnahen Sprache wie \emph{C}, \emph{Rust}, etc. geplant, um die bisherige \emph{Python}-Implementierung abzulösen.
+
 }
 
 \headerbox{Referenzen}{name=literatur,column=1,below=fazit,span=1}{
-\AtNextBibliography{\scriptsize}
-\setlength\bibitemsep{0pt}
-\printbibliography[heading=none]
-\scriptsize Bearbeitete Version einer Vorlage der TU Berlin, Fakultät III
+	
+	\AtNextBibliography{\scriptsize}
+	\setlength\bibitemsep{0pt}
+	\printbibliography[heading=none]
+	% \scriptsize Bearbeitete Version einer Vorlage der TU Berlin, Fakultät III
+
 }
 
 
