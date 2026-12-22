@@ -15,7 +15,7 @@ from can_pubsub import CAN_PubSub, can_pubsub_publish, can_pubsub_subscribe
 from ggb_core import GGBContext, ggb_init_user
 from ggb_database import Contact, GGB_DATABASE_EXTENSION
 
-SERVER_NEW_IP = "127.0.0.2"
+SERVER_NEW_IP = "192.168.0.10"
 
 def ggb_init():
     db_path = _GGB_DEFAULT_PATH
